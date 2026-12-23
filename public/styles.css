@@ -8,3 +8,14 @@
 .social-links a span:last-child{font-weight:400;opacity:.8}
 .instagram-icon{font-size:25px;line-height:1}
 @media(max-width:520px){.social-links{flex-direction:column}.social-links a{width:100%;justify-content:center}}
+
+.client-access{padding:85px 22px;background:linear-gradient(135deg,#201f1c,#151515)}
+.client-access-inner{max-width:520px;margin:0 auto;text-align:center}
+.client-access h2{font:clamp(36px,4vw,50px) Georgia,serif;margin:12px 0}
+.client-access-inner>p:not(.eyebrow){color:var(--muted);font-size:14px;line-height:1.7}
+.client-login-form{display:grid;gap:11px;text-align:left;margin-top:26px}
+.client-login-form label{font-size:12px;color:#d9d3ca}
+.client-login-form input{width:100%;padding:14px 15px;background:#111;border:1px solid #555;color:#fff;border-radius:2px;font:inherit}
+.client-login-form input:focus{outline:1px solid var(--gold);border-color:var(--gold)}
+.client-login-form .primary-button{border:0;cursor:pointer;text-align:center;font:inherit;font-size:12px;font-weight:800}
+#clientLoginMessage{min-height:20px;color:var(--gold);font-size:12px;text-align:center}
