@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mgcm-fotografia-novo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "mgcm-fotografia-arquivos"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mgcm-fotografia-db",
+      "database_id": "PREENCHER_COM_ID_DO_NOVO_D1"
+    }
+  ]
+}
