@@ -22,7 +22,7 @@ body{min-height:100vh}.panel{max-width:1000px;margin:0 auto;padding:55px 22px 90
 </main>
 <script>
 const $=s=>document.querySelector(s);
-async function api(url,options={}){const r=await fetch(url,{...options,headers:{"content-type":"application/json",...(options.headers||{})}});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}
+async function api(url,options={}){const headers={...(options.headers||{})};if(!(options.body instanceof FormData))headers["content-type"]="application/json";const r=await fetch(url,{...options,headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}
 function show(which){["login","setup","dashboard"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==which))}
 async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application"><div><strong>${esc(a.fullName||"Cadastro")}</strong><p>${esc(a.address||"")}</p><p>CPF: ${esc(a.cpf||"")} · Pix: ${esc(a.pixKey||"")}</p><p>Equipamentos: ${esc(Array.isArray(a.equipment)?a.equipment.join(", "):(a.equipment||""))}</p><p>Softbox: ${esc(a.hasSoftbox||"")} · Recebido: ${esc(a.createdAt||"")}</p></div><button class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
