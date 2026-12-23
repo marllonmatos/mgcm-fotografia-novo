@@ -18,7 +18,8 @@
     {
       "binding": "DB",
       "database_name": "mgcm-fotografia-db",
-      "database_id": "PREENCHER_COM_ID_DO_NOVO_D1"
+      "database_id": "b9f812c1-49d6-40f9-98c4-725eea85e8cb",
+      "migrations_dir": "migrations"
     }
   ]
 }
