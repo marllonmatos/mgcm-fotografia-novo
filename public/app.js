@@ -25,3 +25,19 @@ document.getElementById("year").textContent = new Date().getFullYear();
     if(content.googleReviewsUrl)document.getElementById("googleLink").href=content.googleReviewsUrl;
   }catch(error){console.warn("Não foi possível carregar as personalizações do site.",error)}
 })();
+const clientLoginForm=document.getElementById("clientLoginForm");
+if(clientLoginForm){
+ clientLoginForm.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=new FormData(clientLoginForm);
+  const message=document.getElementById("clientLoginMessage");
+  const button=clientLoginForm.querySelector("button");
+  button.disabled=true;message.textContent="Verificando seu acesso...";
+  try{
+   const response=await fetch("/api/client/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({album:form.get("album"),password:form.get("password")})});
+   const result=await response.json();
+   if(!response.ok)throw new Error(result.error||"Não foi possível entrar.");
+   window.location.href="/galeria.html";
+  }catch(error){message.textContent=error.message;button.disabled=false;}
+ });
+}
