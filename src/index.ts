@@ -244,6 +244,62 @@ app.post("/api/admin/site-images", async (c) => {
   return c.json({ ok: true, url, slot });
 });
 \n
+
+function makeAlbumSlug(value:string){
+ return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,120)||"album";
+}
+app.get("/api/admin/albums",async c=>{
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const rows=await c.env.DB.prepare("SELECT a.id,a.title,a.slug,a.is_published,a.created_at,COUNT(p.id) AS photo_count FROM mgcm_albums a LEFT JOIN mgcm_photos p ON p.album_id=a.id GROUP BY a.id ORDER BY a.created_at DESC").all<{id:string;title:string;slug:string;is_published:number;created_at:string;photo_count:number}>();
+ return c.json({albums:(rows.results??[]).map(a=>({id:a.id,title:a.title,slug:a.slug,isPublished:a.is_published===1,createdAt:a.created_at,photoCount:a.photo_count}))},200,{"cache-control":"no-store"});
+});
+app.post("/api/admin/albums",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const body=await c.req.json<{title?:string;password?:string}>().catch(()=>({}));
+ if(!validText(body.title,2,160)||!validText(body.password,6,200))return c.json({error:"Informe o nome do álbum e uma senha com pelo menos 6 caracteres."},400);
+ const id=crypto.randomUUID();const base=makeAlbumSlug(body.title.trim());const slug=base+"-"+id.slice(0,8);
+ try{
+  await c.env.DB.prepare("INSERT INTO mgcm_albums (id,slug,title,password_hash,is_published) VALUES (?,?,?,?,1)")
+   .bind(id,slug,body.title.trim(),await passwordHash(body.password)).run();
+  return c.json({ok:true,album:{id,title:body.title.trim(),slug,isPublished:true}},201);
+ }catch{return c.json({error:"Não foi possível criar o álbum. Tente novamente."},500)}
+});
+app.post("/api/admin/albums/:id/photos",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const album=await c.env.DB.prepare("SELECT id FROM mgcm_albums WHERE id=?").bind(c.req.param("id")).first<{id:string}>();
+ if(!album)return c.json({error:"Álbum não encontrado."},404);
+ const form=await c.req.formData();const file=form.get("photo");
+ if(!(file instanceof File))return c.json({error:"Selecione uma foto."},400);
+ const extensions:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+ const ext=extensions[file.type];
+ if(!ext||file.size<1||file.size>25*1024*1024)return c.json({error:"Use JPG, PNG ou WebP com até 25 MB por foto."},400);
+ const id=crypto.randomUUID();const key="albums/"+album.id+"/"+id+"."+ext;
+ try{
+  await c.env.PHOTOS.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
+  await c.env.DB.prepare("INSERT INTO mgcm_photos (id,album_id,original_key,thumbnail_key,original_name,mime_type,size_bytes) VALUES (?,?,?,NULL,?,?,?)")
+   .bind(id,album.id,key,file.name.slice(0,255),file.type,file.size).run();
+  return c.json({ok:true,photo:{id,name:file.name}},201);
+ }catch{
+  await c.env.PHOTOS.delete(key).catch(()=>{});
+  return c.json({error:"Falha ao armazenar esta foto. Tente enviá-la novamente."},500);
+ }
+});
+app.delete("/api/admin/albums/:id",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const id=c.req.param("id");
+ const rows=await c.env.DB.prepare("SELECT original_key,thumbnail_key FROM mgcm_photos WHERE album_id=?").bind(id).all<{original_key:string;thumbnail_key:string|null}>();
+ if(!rows.results?.length){
+  const exists=await c.env.DB.prepare("SELECT id FROM mgcm_albums WHERE id=?").bind(id).first();
+  if(!exists)return c.notFound();
+ }
+ for(const p of rows.results??[]){await c.env.PHOTOS.delete(p.original_key);if(p.thumbnail_key)await c.env.PHOTOS.delete(p.thumbnail_key);}
+ await c.env.DB.prepare("DELETE FROM mgcm_albums WHERE id=?").bind(id).run();
+ return c.json({ok:true});
+});
+
 const CLIENT_SESSION_COOKIE = "mgcm_client_session";
 function clientCookie(token: string, maxAge: number) {
   return `${CLIENT_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
