@@ -41,6 +41,31 @@ O cadastro de fotógrafos poderá conter nome, endereço, CPF, chave Pix, equipa
 - Migração inicial criada com tabelas `mgcm_*`, isoladas das tabelas antigas. A migração ainda não foi executada no banco remoto.
 - Para aplicar a migração depois de revisar: `npm run db:remote`.
 
+
+### Implementação inicial do cadastro e administração
+
+- API de criação do primeiro administrador, login, logout e sessão protegida.
+- Cadastro de fotógrafos com dados pessoais cifrados antes de serem gravados no D1.
+- Área administrativa em `/admin/` para consultar e excluir cadastros.
+- Formulário público em `/cadastro-fotografo.html`.
+- O formulário exige Cloudflare Turnstile. O endpoint permanece indisponível até as chaves serem configuradas.
+- As tabelas novas usam prefixo `mgcm_`; tabelas legadas não são consultadas por estas rotas.
+
+Antes de disponibilizar o formulário publicamente, configure os seguintes segredos no Worker (não os coloque no GitHub):
+
+```bash
+npx wrangler secret put ADMIN_SETUP_SECRET
+npx wrangler secret put PII_ENCRYPTION_KEY
+npx wrangler secret put TURNSTILE_SECRET_KEY
+npx wrangler secret put TURNSTILE_SITE_KEY
+```
+
+Crie um widget Turnstile no painel Cloudflare para o domínio definitivo e use a chave secreta e a chave do site correspondentes. Gere `ADMIN_SETUP_SECRET` e `PII_ENCRYPTION_KEY` com valores aleatórios fortes; guarde uma cópia segura da chave de criptografia, pois perder essa chave impede a leitura dos cadastros cifrados.
+
+Depois de configurar os segredos, publique o Worker. Acesse `/admin/`, escolha “Configuração inicial do administrador” e crie a conta com e-mail e senha forte. A chave `ADMIN_SETUP_SECRET` é usada apenas uma vez; remova-a dos segredos do Worker depois de criar o primeiro administrador.
+
+**Ainda pendente antes de produção:** executar a migração D1 após revisar, testar a integração real com R2, adicionar limitação de tentativas de login no Cloudflare, validar os fluxos em ambiente publicado e revisar a política de privacidade/consentimento LGPD. Não inserir dados reais até esses testes terminarem.
+
 ## Regras do projeto
 
 - Não copiar código, fotos, álbuns ou dados de projetos anteriores.
