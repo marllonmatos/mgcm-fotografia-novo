@@ -26,11 +26,20 @@ O cadastro de fotógrafos poderá conter nome, endereço, CPF, chave Pix, equipa
 
 - Reutilizar os recursos que já existem na conta Cloudflare do proprietário, após conferir seus nomes, IDs, estado e configurações.
 - Bucket R2 existente: `mgcm-fotografia-arquivos`.
-- Banco D1 existente: `mgcm-fotografia-db` (confirmar o identificador e as tabelas antes de conectar).
-- Verificar se já existem Workers, Pages, domínios, bindings, regras de CORS e demais configurações úteis antes de criar qualquer recurso novo.
+- Banco D1 existente: `mgcm-fotografia-db` (ID conferido e configurado no Worker).
+- O Worker está configurado para usar o bucket R2 e o banco D1 existentes por bindings nativos. Ainda falta publicar o Worker e executar a migração do novo esquema.
 - Não criar buckets ou bancos duplicados, nem apagar ou alterar recursos existentes sem autorização explícita.
 - Usar bindings nativos do Cloudflare Worker para acessar o R2 e o D1 sempre que possível; não colocar chaves S3 no código.
 - Segredos devem existir somente em variáveis protegidas, nunca no repositório.
+
+## Estado atual
+
+- Estrutura inicial do Worker Cloudflare com Hono.
+- Página institucional inicial em `public/`.
+- Endpoint de diagnóstico em `/api/health`.
+- Configuração de bindings R2 e D1 preenchida com os recursos existentes.
+- Migração inicial criada com tabelas `mgcm_*`, isoladas das tabelas antigas. A migração ainda não foi executada no banco remoto.
+- Para aplicar a migração depois de revisar: `npm run db:remote`.
 
 ## Regras do projeto
 
