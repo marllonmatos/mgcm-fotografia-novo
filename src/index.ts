@@ -182,5 +182,66 @@ app.delete("/api/admin/photographer-applications/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+
+const DEFAULT_SITE_CONTENT = {
+  backgroundImage: "",
+  portfolioImages: {} as Record<string, string>,
+  instagramUrl: "https://www.instagram.com/mgcm.fotografia/",
+  googleReviewsUrl: "https://maps.app.goo.gl/aRQcpTVLqrnnjAFT9"
+};
+async function readSiteContent(db: D1Database) {
+  const row = await db.prepare("SELECT content_json FROM mgcm_site_settings WHERE id=1").first<{content_json:string}>();
+  if (!row) return DEFAULT_SITE_CONTENT;
+  try { return { ...DEFAULT_SITE_CONTENT, ...JSON.parse(row.content_json) }; }
+  catch { return DEFAULT_SITE_CONTENT; }
+}
+async function writeSiteContent(db: D1Database, content: unknown) {
+  await db.prepare("INSERT INTO mgcm_site_settings (id,content_json,updated_at) VALUES (1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET content_json=excluded.content_json,updated_at=CURRENT_TIMESTAMP")
+    .bind(JSON.stringify(content)).run();
+}
+app.get("/api/site-content", async (c) => {
+  try { return c.json(await readSiteContent(c.env.DB), 200, { "cache-control": "no-store" }); }
+  catch { return c.json(DEFAULT_SITE_CONTENT, 200, { "cache-control": "no-store" }); }
+});
+app.get("/media/:key", async (c) => {
+  const key = c.req.param("key");
+  if (!/^site-[a-f0-9-]+\\.(jpg|png|webp)$/.test(key)) return c.notFound();
+  const object = await c.env.PHOTOS.get(key);
+  if (!object) return c.notFound();
+  return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+});
+app.put("/api/admin/site-content", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!(await currentAdmin(c))) return c.json({ error: "Acesso não autorizado." }, 401);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const instagramUrl = typeof body.instagramUrl === "string" ? body.instagramUrl.trim() : "";
+  const googleReviewsUrl = typeof body.googleReviewsUrl === "string" ? body.googleReviewsUrl.trim() : "";
+  const safeUrl = (value: string) => { try { return new URL(value).protocol === "https:"; } catch { return false; } };
+  if (!safeUrl(instagramUrl) || !safeUrl(googleReviewsUrl)) return c.json({ error: "Informe links válidos começando com https://." }, 400);
+  const current = await readSiteContent(c.env.DB);
+  const content = { ...current, instagramUrl, googleReviewsUrl };
+  await writeSiteContent(c.env.DB, content);
+  return c.json({ ok: true, content });
+});
+app.post("/api/admin/site-images", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!(await currentAdmin(c))) return c.json({ error: "Acesso não autorizado." }, 401);
+  const form = await c.req.formData();
+  const file = form.get("image");
+  const slot = form.get("slot");
+  const allowedSlots = ["background", "feminino", "aniversario", "casamento", "formatura", "colacao", "corporativo"];
+  if (!(file instanceof File) || !allowedSlots.includes(String(slot))) return c.json({ error: "Selecione uma imagem e uma área válida." }, 400);
+  const types: Record<string,string> = { "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp" };
+  const ext = types[file.type];
+  if (!ext || file.size < 1 || file.size > 8 * 1024 * 1024) return c.json({ error: "Use JPG, PNG ou WebP com até 8 MB." }, 400);
+  const key = "site-" + crypto.randomUUID() + "." + ext;
+  await c.env.PHOTOS.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+  const content = await readSiteContent(c.env.DB);
+  const url = "/media/" + key;
+  if (slot === "background") content.backgroundImage = url;
+  else content.portfolioImages = { ...(content.portfolioImages || {}), [String(slot)]: url };
+  await writeSiteContent(c.env.DB, content);
+  return c.json({ ok: true, url, slot });
+});
+\napp.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 export default app;
