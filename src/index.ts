@@ -6,6 +6,8 @@ type Env = {
   ASSETS: Fetcher;
   ADMIN_SETUP_SECRET?: string;
   PII_ENCRYPTION_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY?: string;
 };
 
 type Admin = { id: string; email: string };
@@ -126,10 +128,19 @@ app.get("/api/admin/me", async (c) => {
   return admin ? c.json({ authenticated: true, email: admin.email }, 200, { "cache-control": "no-store" }) : c.json({ authenticated: false }, 401, { "cache-control": "no-store" });
 });
 
+app.get("/api/public-config", (c) => c.json({ turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? null }));
+
 app.post("/api/photographer-applications", async (c) => {
   if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
-  if (!c.env.PII_ENCRYPTION_KEY) return c.json({ error: "Cadastro temporariamente indisponível." }, 503);
+  if (!c.env.PII_ENCRYPTION_KEY || !c.env.TURNSTILE_SECRET_KEY || !c.env.TURNSTILE_SITE_KEY) return c.json({ error: "Cadastro temporariamente indisponível." }, 503);
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  if (body.website || !validText(body.turnstileToken, 10, 5000)) return c.json({ error: "Validação de segurança necessária." }, 400);
+  const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET_KEY, response: body.turnstileToken, remoteip: c.req.header("CF-Connecting-IP") ?? "" })
+  }).then((r) => r.json<{ success: boolean }>()).catch(() => ({ success: false }));
+  if (!verification.success) return c.json({ error: "Não foi possível validar a segurança. Tente novamente." }, 400);
   const equipment = Array.isArray(body.equipment) ? body.equipment.filter((v): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120).slice(0, 30) : [];
   if (!validText(body.fullName, 3, 160) || !validText(body.address, 8, 400) || !validText(body.cpf, 11, 18) || !validText(body.pixKey, 3, 160) || equipment.length === 0 || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
     return c.json({ error: "Confira os campos obrigatórios e tente novamente." }, 400);
