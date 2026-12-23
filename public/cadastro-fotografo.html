@@ -21,14 +21,7 @@ form{display:grid;gap:18px;margin-top:34px}.field{display:grid;gap:8px}.field la
 <div class="field"><label for="address">Endereço completo *</label><textarea id="address" name="address" autocomplete="street-address" required maxlength="400"></textarea></div>
 <div class="field"><label for="cpf">CPF *</label><input id="cpf" name="cpf" inputmode="numeric" autocomplete="off" required maxlength="18" placeholder="000.000.000-00"></div>
 <div class="field"><label for="pixKey">Chave Pix *</label><input id="pixKey" name="pixKey" required maxlength="160"></div>
-<div class="field"><span class="group-label">Equipamentos utilizados *</span><div class="checks">
-<label><input type="checkbox" name="equipment" value="Câmera"> Câmera</label>
-<label><input type="checkbox" name="equipment" value="Lente"> Lentes</label>
-<label><input type="checkbox" name="equipment" value="Flash"> Flash</label>
-<label><input type="checkbox" name="equipment" value="Iluminação LED"> Iluminação LED</label>
-<label><input type="checkbox" name="equipment" value="Softbox"> Softbox</label>
-<label><input type="checkbox" name="equipment" value="Tripé"> Tripé</label>
-</div></div>
+<div class="field"><label for="equipment">Descreva os equipamentos que você possui *</label><textarea id="equipment" name="equipment" required maxlength="2000" placeholder="Ex.: câmera Canon R6, lente 24-70mm, lente 50mm, flash Godox, dois tripés, softbox..."></textarea><span class="consent">Escreva livremente os modelos e acessórios que utiliza. Quanto mais detalhes, melhor.</span></div>
 <div class="field"><span class="group-label">Possui softbox? *</span><div class="choice"><label><input type="radio" name="hasSoftbox" value="Sim" required> Sim</label><label><input type="radio" name="hasSoftbox" value="Não" required> Não</label></div></div>
 <div class="field"><label class="consent"><input type="checkbox" id="consent" required> Autorizo o uso dos dados informados exclusivamente para contato e avaliação do cadastro de fotógrafo. Estou ciente de que esses dados serão tratados de forma privada.</label></div>
 <div class="field"><label class="consent">Verificação de segurança</label><div class="turnstile" id="turnstile"></div></div>
@@ -52,7 +45,7 @@ form.addEventListener("submit",async(e)=>{
  e.preventDefault();if(!form.reportValidity()||!turnstileToken)return;
  submit.disabled=true;message.textContent="Enviando...";
  const data=new FormData(form);
- const payload={fullName:data.get("fullName"),address:data.get("address"),cpf:data.get("cpf"),pixKey:data.get("pixKey"),equipment:data.getAll("equipment"),hasSoftbox:data.get("hasSoftbox"),website:data.get("website"),turnstileToken};
+ const payload={fullName:data.get("fullName"),address:data.get("address"),cpf:data.get("cpf"),pixKey:data.get("pixKey"),equipment:data.get("equipment"),hasSoftbox:data.get("hasSoftbox"),website:data.get("website"),turnstileToken};
  try{const response=await fetch("/api/photographer-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível enviar.");form.reset();turnstileToken="";message.textContent="Cadastro recebido com sucesso. Obrigado!";if(window.turnstile)window.turnstile.reset();}catch(err){message.textContent=err.message;submit.disabled=false;}
 });
 </script>
