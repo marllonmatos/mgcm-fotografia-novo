@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:local": "wrangler d1 migrations apply mgcm-fotografia-db --local",
+    "db:remote": "wrangler d1 migrations apply mgcm-fotografia-db --remote"
   },
   "dependencies": {
     "hono": "^4.7.2"
