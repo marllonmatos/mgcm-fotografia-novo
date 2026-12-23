@@ -14,6 +14,7 @@
     <nav aria-label="Navegação principal">
       <a href="#inicio">Início</a>
       <a href="#portfolio">Portfólio</a>
+      <a href="#area-cliente">Área do Cliente</a>
       <a href="#sobre">Sobre</a>
       <a class="nav-cta" href="/admin/">Painel admin</a>
       <a class="nav-cta" href="/cadastro-fotografo.html">Cadastro de fotógrafo</a>
@@ -44,6 +45,23 @@
         <article class="category-card" data-category="formatura"><span>04</span><h3>Formatura</h3></article>
         <article class="category-card" data-category="colacao"><span>05</span><h3>Colação</h3></article>
         <article class="category-card" data-category="corporativo"><span>06</span><h3>Corporativo</h3></article>
+      </div>
+    </section>
+
+
+    <section class="client-access" id="area-cliente">
+      <div class="client-access-inner">
+        <p class="eyebrow">GALERIA EXCLUSIVA</p>
+        <h2>Área do Cliente</h2>
+        <p>Digite o nome do seu álbum e a senha que recebeu para acessar e baixar suas fotografias.</p>
+        <form id="clientLoginForm" class="client-login-form">
+          <label for="clientAlbum">Nome do álbum</label>
+          <input id="clientAlbum" name="album" type="text" placeholder="Ex.: Casamento Ana e Pedro" required maxlength="160" autocomplete="off">
+          <label for="clientPassword">Senha do álbum</label>
+          <input id="clientPassword" name="password" type="password" placeholder="Digite a senha do álbum" required maxlength="200" autocomplete="current-password">
+          <button class="primary-button" type="submit">Entrar na minha galeria</button>
+          <p id="clientLoginMessage" role="status" aria-live="polite"></p>
+        </form>
       </div>
     </section>
 
