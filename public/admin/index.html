@@ -17,6 +17,25 @@ body{min-height:100vh}.panel{max-width:1000px;margin:0 auto;padding:55px 22px 90
 </div>
 <form id="socialForm" class="form social-form"><label>Link do Instagram<input name="instagramUrl" type="url" required value="https://www.instagram.com/mgcm.fotografia/"></label><label>Link das avaliações do Google<input name="googleReviewsUrl" type="url" required value="https://maps.app.goo.gl/aRQcpTVLqrnnjAFT9"></label><button class="btn">Salvar links da página inicial</button><p id="socialMsg" class="muted" role="status"></p></form>
 </section>
+
+<section class="card" id="albumsCard">
+ <h2>Álbuns dos clientes</h2>
+ <p>Crie um álbum, defina a senha que será enviada ao cliente e envie as fotos. Os arquivos originais ficam armazenados no seu bucket R2.</p>
+ <form id="albumForm" class="form">
+  <label>Nome do álbum<input name="title" required maxlength="160" placeholder="Ex.: Casamento Ana e Pedro"></label>
+  <label>Senha para o cliente<input name="password" required minlength="6" maxlength="200" placeholder="Crie uma senha para este álbum"></label>
+  <button class="btn">Criar álbum</button>
+ </form>
+ <p id="albumMsg" class="muted" role="status"></p>
+ <div id="newAlbumUpload" class="hidden">
+  <p><strong id="createdAlbumName"></strong></p>
+  <p class="muted">Selecione as fotos. Elas serão enviadas uma a uma para evitar falhas em envios grandes.</p>
+  <input id="albumPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+  <button id="uploadAlbumPhotos" class="btn" type="button">Enviar fotos selecionadas</button>
+  <p id="uploadProgress" class="muted" role="status"></p>
+ </div>
+ <h3>Álbuns cadastrados</h3><div id="albumList">Carregando álbuns...</div>
+</section>
 <section class="card"><h2>Cadastros de fotógrafos</h2><p>Informações pessoais exibidas somente nesta área autenticada.</p><div id="applications">Carregando...</div></section>
 </section>
 </main>
@@ -26,6 +45,43 @@ async function api(url,options={}){const headers={...(options.headers||{})};if(!
 function show(which){["login","setup","dashboard"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==which))}
 async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application"><div><strong>${esc(a.fullName||"Cadastro")}</strong><p>${esc(a.address||"")}</p><p>CPF: ${esc(a.cpf||"")} · Pix: ${esc(a.pixKey||"")}</p><p>Equipamentos: ${esc(Array.isArray(a.equipment)?a.equipment.join(", "):(a.equipment||""))}</p><p>Softbox: ${esc(a.hasSoftbox||"")} · Recebido: ${esc(a.createdAt||"")}</p></div><button class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+let activeAlbumId=null;
+async function loadAlbums(){
+ try{
+  const d=await api("/api/admin/albums");
+  $("#albumList").innerHTML=d.albums.length?d.albums.map(a=>`<article class="application"><div><strong>${esc(a.title)}</strong><p>${a.photoCount} foto(s) · ${a.isPublished?"Publicado":"Não publicado"}</p><p class="muted">Nome para o cliente: ${esc(a.title)}</p></div><button class="btn danger" data-delete-album="${esc(a.id)}">Excluir álbum</button></article>`).join(""):"Nenhum álbum cadastrado ainda.";
+ }catch(e){$("#albumList").textContent=e.message}
+}
+$("#albumForm").addEventListener("submit",async e=>{
+ e.preventDefault();const f=new FormData(e.currentTarget);
+ try{
+  const d=await api("/api/admin/albums",{method:"POST",body:JSON.stringify({title:f.get("title"),password:f.get("password")})});
+  activeAlbumId=d.album.id;$("#createdAlbumName").textContent="Álbum criado: "+d.album.title;
+  $("#newAlbumUpload").classList.remove("hidden");$("#albumMsg").textContent="Álbum criado. Agora selecione as fotos.";
+  e.currentTarget.reset();loadAlbums();
+ }catch(err){$("#albumMsg").textContent=err.message}
+});
+$("#uploadAlbumPhotos").addEventListener("click",async()=>{
+ const files=Array.from($("#albumPhotos").files||[]);
+ if(!activeAlbumId){$("#uploadProgress").textContent="Crie ou selecione um álbum primeiro.";return}
+ if(!files.length){$("#uploadProgress").textContent="Selecione pelo menos uma foto.";return}
+ const button=$("#uploadAlbumPhotos");button.disabled=true;let done=0,failed=0;
+ for(const file of files){
+  const data=new FormData();data.append("photo",file);
+  try{await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});done++}
+  catch(err){failed++;$("#uploadProgress").textContent="Enviadas "+done+" de "+files.length+"; falha em "+file.name+": "+err.message}
+  if(!failed||done+failed<files.length)$("#uploadProgress").textContent="Enviando: "+(done+failed)+" de "+files.length+" · concluídas: "+done;
+ }
+ $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) enviada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
+ button.disabled=false;$("#albumPhotos").value="";loadAlbums();
+});
+$("#albumList").addEventListener("click",async e=>{
+ const id=e.target?.dataset?.deleteAlbum;if(!id)return;
+ if(!confirm("Excluir este álbum e todas as fotos armazenadas nele? Esta ação não pode ser desfeita."))return;
+ try{await api("/api/admin/albums/"+encodeURIComponent(id),{method:"DELETE"});loadAlbums();}catch(err){alert(err.message)}
+});
+
 async function loadSiteSettings(){
  try{const d=await api("/api/site-content");const f=$("#socialForm");f.elements.instagramUrl.value=d.instagramUrl||"";f.elements.googleReviewsUrl.value=d.googleReviewsUrl||"";}
  catch(e){$("#socialMsg").textContent=e.message}
@@ -37,9 +93,9 @@ document.querySelectorAll('input[type="file"][data-slot]').forEach(input=>input.
  try{await api("/api/admin/site-images",{method:"POST",body:data,headers:{}});status.textContent="Imagem atualizada!";}catch(err){status.textContent=err.message;}
 }));
 $("#showSetup").addEventListener("click",()=>show("setup"));
-$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});show("dashboard");refresh();loadSiteSettings()}catch(err){$("#loginMsg").textContent=err.message}});
+$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});show("dashboard");refresh();loadSiteSettings();loadAlbums()}catch(err){$("#loginMsg").textContent=err.message}});
 $("#setupForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/admin/bootstrap",{method:"POST",body:JSON.stringify({setupSecret:f.get("setupSecret"),email:f.get("email"),password:f.get("password")})});$("#setupMsg").textContent=d.message;$("#setupForm").reset()}catch(err){$("#setupMsg").textContent=err.message}});
 $("#logout").addEventListener("click",async()=>{await api("/api/admin/logout",{method:"POST"});show("login")});
 $("#applications").addEventListener("click",async e=>{const id=e.target?.dataset?.delete;if(!id||!confirm("Excluir este cadastro permanentemente?"))return;try{await api("/api/admin/photographer-applications/"+encodeURIComponent(id),{method:"DELETE"});refresh()}catch(err){alert(err.message)}});
-(async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
+(async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings();loadAlbums()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
 </script></body></html>
