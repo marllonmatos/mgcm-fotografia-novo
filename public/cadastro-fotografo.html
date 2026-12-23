@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171717"><title>Cadastro de fotógrafo | MGCM Fotografia</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.form-wrap{max-width:760px;margin:0 auto;padding:70px 22px 100px}.form-wrap h1{font:clamp(36px,6vw,54px) Georgia,serif;color:#f6f3ee}.form-wrap>p{color:#aaa39a;line-height:1.7}
+form{display:grid;gap:18px;margin-top:34px}.field{display:grid;gap:8px}.field label,.group-label{font-size:13px;color:#e9e2d8}.field input,.field textarea{width:100%;padding:14px;background:#1c1c1b;border:1px solid #ffffff2a;color:#fff;border-radius:2px;font:inherit}.field textarea{min-height:90px;resize:vertical}.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.checks label,.choice label{color:#ddd;font-size:14px}.choice{display:flex;gap:22px}.consent{font-size:12px;line-height:1.6;color:#aaa}.submit{padding:15px 20px;background:#c5a46d;color:#171717;border:0;font-weight:700;cursor:pointer}.submit:disabled{opacity:.45;cursor:not-allowed}.message{min-height:24px;color:#c5a46d}.back{color:#c5a46d;text-decoration:none;font-size:13px}.turnstile{min-height:65px}
+@media(max-width:520px){.checks{grid-template-columns:1fr}.choice{flex-direction:column;gap:10px}}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="/">MGCM <span>FOTOGRAFIA</span></a><a class="back" href="/">Voltar ao site</a></header>
+<main class="form-wrap">
+<p class="eyebrow">FAÇA PARTE DA NOSSA EQUIPE</p>
+<h1>Cadastro de fotógrafo</h1>
+<p>Preencha seus dados para análise. As informações são privadas e ficam disponíveis somente ao responsável pelo site, em ambiente administrativo protegido.</p>
+<form id="application" autocomplete="on">
+<div class="field"><label for="fullName">Nome completo *</label><input id="fullName" name="fullName" autocomplete="name" required maxlength="160"></div>
+<div class="field"><label for="address">Endereço completo *</label><textarea id="address" name="address" autocomplete="street-address" required maxlength="400"></textarea></div>
+<div class="field"><label for="cpf">CPF *</label><input id="cpf" name="cpf" inputmode="numeric" autocomplete="off" required maxlength="18" placeholder="000.000.000-00"></div>
+<div class="field"><label for="pixKey">Chave Pix *</label><input id="pixKey" name="pixKey" required maxlength="160"></div>
+<div class="field"><span class="group-label">Equipamentos utilizados *</span><div class="checks">
+<label><input type="checkbox" name="equipment" value="Câmera"> Câmera</label>
+<label><input type="checkbox" name="equipment" value="Lente"> Lentes</label>
+<label><input type="checkbox" name="equipment" value="Flash"> Flash</label>
+<label><input type="checkbox" name="equipment" value="Iluminação LED"> Iluminação LED</label>
+<label><input type="checkbox" name="equipment" value="Softbox"> Softbox</label>
+<label><input type="checkbox" name="equipment" value="Tripé"> Tripé</label>
+</div></div>
+<div class="field"><span class="group-label">Possui softbox? *</span><div class="choice"><label><input type="radio" name="hasSoftbox" value="Sim" required> Sim</label><label><input type="radio" name="hasSoftbox" value="Não" required> Não</label></div></div>
+<div class="field"><label class="consent"><input type="checkbox" id="consent" required> Autorizo o uso dos dados informados exclusivamente para contato e avaliação do cadastro de fotógrafo. Estou ciente de que esses dados serão tratados de forma privada.</label></div>
+<div class="field"><label class="consent">Verificação de segurança</label><div class="turnstile" id="turnstile"></div></div>
+<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+<button class="submit" id="submit" type="submit" disabled>Enviar cadastro</button>
+<p class="message" id="message" role="status" aria-live="polite"></p>
+</form>
+</main>
+<script>
+let turnstileToken="";
+const form=document.getElementById("application");
+const submit=document.getElementById("submit");
+const message=document.getElementById("message");
+(async()=>{
+ const config=await fetch("/api/public-config").then(r=>r.json()).catch(()=>({}));
+ if(!config.turnstileSiteKey){message.textContent="O cadastro ainda está sendo configurado. Tente novamente mais tarde.";return;}
+ window.onTurnstileReady=()=>window.turnstile.render("#turnstile",{sitekey:config.turnstileSiteKey,callback:(token)=>{turnstileToken=token;submit.disabled=false;},"expired-callback":()=>{turnstileToken="";submit.disabled=true;}});
+ const script=document.createElement("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileReady";script.async=true;script.defer=true;document.head.appendChild(script);
+})();
+form.addEventListener("submit",async(e)=>{
+ e.preventDefault();if(!form.reportValidity()||!turnstileToken)return;
+ submit.disabled=true;message.textContent="Enviando...";
+ const data=new FormData(form);
+ const payload={fullName:data.get("fullName"),address:data.get("address"),cpf:data.get("cpf"),pixKey:data.get("pixKey"),equipment:data.getAll("equipment"),hasSoftbox:data.get("hasSoftbox"),website:data.get("website"),turnstileToken};
+ try{const response=await fetch("/api/photographer-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível enviar.");form.reset();turnstileToken="";message.textContent="Cadastro recebido com sucesso. Obrigado!";if(window.turnstile)window.turnstile.reset();}catch(err){message.textContent=err.message;submit.disabled=false;}
+});
+</script>
+</body></html>
