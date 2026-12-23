@@ -205,7 +205,7 @@ app.get("/api/site-content", async (c) => {
 });
 app.get("/media/:key", async (c) => {
   const key = c.req.param("key");
-  if (!/^site-[a-f0-9-]+\\.(jpg|png|webp)$/.test(key)) return c.notFound();
+  if (!/^site-[a-f0-9-]+\.(jpg|png|webp)$/.test(key)) return c.notFound();
   const object = await c.env.PHOTOS.get(key);
   if (!object) return c.notFound();
   return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
