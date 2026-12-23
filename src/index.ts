@@ -243,5 +243,60 @@ app.post("/api/admin/site-images", async (c) => {
   await writeSiteContent(c.env.DB, content);
   return c.json({ ok: true, url, slot });
 });
-\napp.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+\n
+const CLIENT_SESSION_COOKIE = "mgcm_client_session";
+function clientCookie(token: string, maxAge: number) {
+  return `${CLIENT_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+}
+function readClientCookie(header: string | null): string | null {
+  const part = header?.split(";").map(v=>v.trim()).find(v=>v.startsWith(CLIENT_SESSION_COOKIE+"="));
+  return part ? decodeURIComponent(part.slice(CLIENT_SESSION_COOKIE.length+1)) : null;
+}
+async function currentClient(c: any) {
+  const token=readClientCookie(c.req.header("Cookie")??null);
+  if(!token)return null;
+  return await c.env.DB.prepare(
+    "SELECT s.album_id,a.title,a.slug FROM mgcm_client_sessions s JOIN mgcm_albums a ON a.id=s.album_id WHERE s.id_hash=? AND s.expires_at>? AND a.is_published=1"
+  ).bind(await sha256(token),new Date().toISOString()).first<{album_id:string;title:string;slug:string}>();
+}
+app.post("/api/client/login",async c=>{
+  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+  const body=await c.req.json<{album?:string;password?:string}>().catch(()=>({}));
+  if(!validText(body.album,1,160)||!validText(body.password,1,200))return c.json({error:"Informe o nome do álbum e a senha."},400);
+  const album=await c.env.DB.prepare("SELECT id,slug,title,password_hash FROM mgcm_albums WHERE is_published=1 AND (lower(title)=lower(?) OR lower(slug)=lower(?)) LIMIT 1")
+    .bind(body.album.trim(),body.album.trim()).first<{id:string;slug:string;title:string;password_hash:string}>();
+  if(!album||!(await verifyPassword(body.password,album.password_hash)))return c.json({error:"Álbum ou senha não encontrados. Confira os dados recebidos."},401);
+  const token=randomToken();
+  const expires=new Date(Date.now()+12*60*60*1000).toISOString();
+  await c.env.DB.prepare("INSERT INTO mgcm_client_sessions (id_hash,album_id,expires_at) VALUES (?,?,?)")
+    .bind(await sha256(token),album.id,expires).run();
+  return new Response(JSON.stringify({ok:true,title:album.title}),{headers:{"content-type":"application/json; charset=utf-8","set-cookie":clientCookie(token,12*60*60),"cache-control":"no-store"}});
+});
+app.get("/api/client/gallery",async c=>{
+  const client=await currentClient(c);
+  if(!client)return c.json({error:"Sua sessão expirou. Entre novamente com o nome e a senha do álbum."},401);
+  const rows=await c.env.DB.prepare("SELECT id,original_name,thumbnail_key FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{id:string;original_name:string;thumbnail_key:string|null}>();
+  return c.json({album:client.title,photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},{headers:{"cache-control":"no-store"}});
+});
+app.get("/api/client/photo/:id",async c=>{
+  const client=await currentClient(c);
+  if(!client)return c.json({error:"Acesso expirado."},401);
+  const photo=await c.env.DB.prepare("SELECT original_key,thumbnail_key,original_name,mime_type FROM mgcm_photos WHERE id=? AND album_id=?")
+    .bind(c.req.param("id"),client.album_id).first<{original_key:string;thumbnail_key:string|null;original_name:string;mime_type:string}>();
+  if(!photo)return c.notFound();
+  const preview=c.req.query("preview")==="1"&&photo.thumbnail_key;
+  const object=await c.env.PHOTOS.get(preview?photo.thumbnail_key!:photo.original_key);
+  if(!object)return c.notFound();
+  const download=c.req.query("download")==="1";
+  const safeName=photo.original_name.replace(/[\r\n"]/g,"_");
+  return new Response(object.body,{headers:{"content-type":preview?"image/webp":photo.mime_type,"content-disposition":download?`attachment; filename="${safeName}"`:"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+});
+app.post("/api/client/logout",async c=>{
+  const token=readClientCookie(c.req.header("Cookie")??null);
+  if(token)await c.env.DB.prepare("DELETE FROM mgcm_client_sessions WHERE id_hash=?").bind(await sha256(token)).run();
+  return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":clientCookie("",0),"cache-control":"no-store"}});
+});
+
+app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 export default app;
