@@ -13,15 +13,20 @@ app.get("/api/health", async (c) => {
     await c.env.DB.prepare("SELECT 1").first();
     return c.json({
       status: "ok",
-      service: "mgcm-fotografia",
-      database: "connected",
-      storage: "configured"
+      service: "mgcm-fotografia-novo",
+      bindings: {
+        database: "connected",
+        storage: c.env.PHOTOS ? "bound" : "missing"
+      }
     });
   } catch {
     return c.json({
       status: "degraded",
-      service: "mgcm-fotografia",
-      database: "unavailable"
+      service: "mgcm-fotografia-novo",
+      bindings: {
+        database: "unavailable",
+        storage: c.env.PHOTOS ? "bound" : "missing"
+      }
     }, 503);
   }
 });
@@ -29,7 +34,7 @@ app.get("/api/health", async (c) => {
 app.get("/api/status", (c) => c.json({
   application: "MGCM Fotografia",
   environment: "initial",
-  message: "A estrutura inicial está instalada. Configure o banco D1 para ativar a API."
+  message: "A estrutura inicial está pronta para configuração e testes."
 }));
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
