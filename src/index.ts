@@ -141,8 +141,10 @@ app.post("/api/photographer-applications", async (c) => {
     body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET_KEY, response: body.turnstileToken, remoteip: c.req.header("CF-Connecting-IP") ?? "" })
   }).then((r) => r.json<{ success: boolean }>()).catch(() => ({ success: false }));
   if (!verification.success) return c.json({ error: "Não foi possível validar a segurança. Tente novamente." }, 400);
-  const equipment = Array.isArray(body.equipment) ? body.equipment.filter((v): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120).slice(0, 30) : [];
-  if (!validText(body.fullName, 3, 160) || !validText(body.address, 8, 400) || !validText(body.cpf, 11, 18) || !validText(body.pixKey, 3, 160) || equipment.length === 0 || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
+  const equipment = Array.isArray(body.equipment)
+    ? body.equipment.filter((v): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120).slice(0, 30).join(", ")
+    : typeof body.equipment === "string" ? body.equipment.trim() : "";
+  if (!validText(body.fullName, 3, 160) || !validText(body.address, 8, 400) || !validText(body.cpf, 11, 18) || !validText(body.pixKey, 3, 160) || !validText(equipment, 3, 2000) || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
     return c.json({ error: "Confira os campos obrigatórios e tente novamente." }, 400);
   }
   const id = crypto.randomUUID();
