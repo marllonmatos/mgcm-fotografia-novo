@@ -4,39 +4,170 @@ type Env = {
   DB: D1Database;
   PHOTOS: R2Bucket;
   ASSETS: Fetcher;
+  ADMIN_SETUP_SECRET?: string;
+  PII_ENCRYPTION_KEY?: string;
 };
 
+type Admin = { id: string; email: string };
 const app = new Hono<{ Bindings: Env }>();
+const SESSION_COOKIE = "mgcm_admin_session";
+const SESSION_DAYS = 7;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomToken(): string {
+  return bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+}
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return bytesToHex(new Uint8Array(digest));
+}
+async function passwordHash(password: string, saltHex?: string): Promise<string> {
+  const salt = saltHex ?? bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt.match(/.{2}/g)!.map((v) => parseInt(v, 16))), iterations: 310000 }, key, 256);
+  return `${salt}:${bytesToHex(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [salt, expected] = stored.split(":");
+  if (!salt || !expected) return false;
+  const actual = await passwordHash(password, salt);
+  return actual.split(":")[1] === expected;
+}
+function cookie(token: string, maxAge: number): string {
+  return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
+}
+function readCookie(header: string | null): string | null {
+  const part = header?.split(";").map((v) => v.trim()).find((v) => v.startsWith(SESSION_COOKIE + "="));
+  return part ? decodeURIComponent(part.slice(SESSION_COOKIE.length + 1)) : null;
+}
+async function currentAdmin(c: any): Promise<Admin | null> {
+  const token = readCookie(c.req.header("Cookie") ?? null);
+  if (!token) return null;
+  const row = await c.env.DB.prepare(
+    "SELECT a.id, a.email FROM mgcm_sessions s JOIN mgcm_admins a ON a.id=s.admin_id WHERE s.id_hash=? AND s.expires_at > ?"
+  ).bind(await sha256(token), new Date().toISOString()).first<Admin>();
+  return row ?? null;
+}
+async function encryptPayload(secret: string, value: unknown): Promise<string> {
+  const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(value)));
+  return `${bytesToHex(iv)}:${bytesToHex(new Uint8Array(encrypted))}`;
+}
+async function decryptPayload(secret: string, payload: string): Promise<unknown> {
+  const [ivHex, dataHex] = payload.split(":");
+  const fromHex = (v: string) => Uint8Array.from(v.match(/.{2}/g) ?? [], (b) => parseInt(b, 16));
+  const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(ivHex) }, key, fromHex(dataHex));
+  return JSON.parse(new TextDecoder().decode(clear));
+}
+function validEmail(v: unknown): v is string {
+  return typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 254;
+}
+function validText(v: unknown, min: number, max: number): v is string {
+  return typeof v === "string" && v.trim().length >= min && v.trim().length <= max;
+}
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("Origin");
+  return !!origin && origin === new URL(request.url).origin;
+}
 
 app.get("/api/health", async (c) => {
   try {
     await c.env.DB.prepare("SELECT 1").first();
-    return c.json({
-      status: "ok",
-      service: "mgcm-fotografia-novo",
-      bindings: {
-        database: "connected",
-        storage: c.env.PHOTOS ? "bound" : "missing"
-      }
-    });
+    return c.json({ status: "ok", service: "mgcm-fotografia-novo", bindings: { database: "connected", storage: c.env.PHOTOS ? "bound" : "missing" } });
   } catch {
-    return c.json({
-      status: "degraded",
-      service: "mgcm-fotografia-novo",
-      bindings: {
-        database: "unavailable",
-        storage: c.env.PHOTOS ? "bound" : "missing"
-      }
-    }, 503);
+    return c.json({ status: "degraded", service: "mgcm-fotografia-novo", bindings: { database: "unavailable", storage: c.env.PHOTOS ? "bound" : "missing" } }, 503);
   }
 });
 
-app.get("/api/status", (c) => c.json({
-  application: "MGCM Fotografia",
-  environment: "initial",
-  message: "A estrutura inicial está pronta para configuração e testes."
-}));
+app.post("/api/admin/bootstrap", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!c.env.ADMIN_SETUP_SECRET) return c.json({ error: "Configuração inicial indisponível." }, 503);
+  const body = await c.req.json<{ setupSecret?: string; email?: string; password?: string }>().catch(() => ({}));
+  if (body.setupSecret !== c.env.ADMIN_SETUP_SECRET) return c.json({ error: "Não foi possível concluir o cadastro." }, 403);
+  if (!validEmail(body.email) || !validText(body.password, 12, 200)) return c.json({ error: "Informe um e-mail válido e uma senha com pelo menos 12 caracteres." }, 400);
+  const count = await c.env.DB.prepare("SELECT COUNT(*) AS total FROM mgcm_admins").first<{ total: number }>();
+  if ((count?.total ?? 0) > 0) return c.json({ error: "O administrador inicial já foi criado." }, 409);
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare("INSERT INTO mgcm_admins (id,email,password_hash) VALUES (?,?,?)").bind(id, body.email.trim().toLowerCase(), await passwordHash(body.password)).run();
+    return c.json({ ok: true, message: "Administrador inicial criado. Entre pela tela de acesso." }, 201);
+  } catch {
+    return c.json({ error: "Não foi possível criar o administrador." }, 400);
+  }
+});
+
+app.post("/api/admin/login", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  const body = await c.req.json<{ email?: string; password?: string }>().catch(() => ({}));
+  if (!validEmail(body.email) || !validText(body.password, 1, 200)) return c.json({ error: "E-mail ou senha inválidos." }, 400);
+  const admin = await c.env.DB.prepare("SELECT id,email,password_hash FROM mgcm_admins WHERE email=?").bind(body.email.trim().toLowerCase()).first<{ id: string; email: string; password_hash: string }>();
+  if (!admin || !(await verifyPassword(body.password, admin.password_hash))) return c.json({ error: "E-mail ou senha inválidos." }, 401);
+  const token = randomToken();
+  const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  await c.env.DB.prepare("INSERT INTO mgcm_sessions (id_hash,admin_id,expires_at) VALUES (?,?,?)").bind(await sha256(token), admin.id, expires).run();
+  return new Response(JSON.stringify({ ok: true, email: admin.email }), { headers: { "content-type": "application/json; charset=utf-8", "set-cookie": cookie(token, SESSION_DAYS * 86400), "cache-control": "no-store" } });
+});
+
+app.post("/api/admin/logout", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  const token = readCookie(c.req.header("Cookie") ?? null);
+  if (token) await c.env.DB.prepare("DELETE FROM mgcm_sessions WHERE id_hash=?").bind(await sha256(token)).run();
+  return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json", "set-cookie": cookie("", 0), "cache-control": "no-store" } });
+});
+
+app.get("/api/admin/me", async (c) => {
+  const admin = await currentAdmin(c);
+  return admin ? c.json({ authenticated: true, email: admin.email }, 200, { "cache-control": "no-store" }) : c.json({ authenticated: false }, 401, { "cache-control": "no-store" });
+});
+
+app.post("/api/photographer-applications", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!c.env.PII_ENCRYPTION_KEY) return c.json({ error: "Cadastro temporariamente indisponível." }, 503);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const equipment = Array.isArray(body.equipment) ? body.equipment.filter((v): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120).slice(0, 30) : [];
+  if (!validText(body.fullName, 3, 160) || !validText(body.address, 8, 400) || !validText(body.cpf, 11, 18) || !validText(body.pixKey, 3, 160) || equipment.length === 0 || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
+    return c.json({ error: "Confira os campos obrigatórios e tente novamente." }, 400);
+  }
+  const id = crypto.randomUUID();
+  const payload = { fullName: body.fullName.trim(), address: body.address.trim(), cpf: body.cpf.trim(), pixKey: body.pixKey.trim(), equipment, hasSoftbox: body.hasSoftbox };
+  try {
+    const encrypted = await encryptPayload(c.env.PII_ENCRYPTION_KEY, payload);
+    await c.env.DB.prepare("INSERT INTO mgcm_photographer_applications (id,encrypted_payload,encryption_key_version) VALUES (?,?,?)").bind(id, encrypted, "v1").run();
+    return c.json({ ok: true, message: "Cadastro recebido com sucesso." }, 201);
+  } catch {
+    return c.json({ error: "Não foi possível receber o cadastro agora." }, 500);
+  }
+});
+
+app.get("/api/admin/photographer-applications", async (c) => {
+  const admin = await currentAdmin(c);
+  if (!admin) return c.json({ error: "Acesso não autorizado." }, 401);
+  if (!c.env.PII_ENCRYPTION_KEY) return c.json({ error: "Chave de proteção não configurada." }, 503);
+  const rows = await c.env.DB.prepare("SELECT id,encrypted_payload,status,created_at FROM mgcm_photographer_applications ORDER BY created_at DESC LIMIT 200").all<{ id: string; encrypted_payload: string; status: string; created_at: string }>();
+  const results = [];
+  for (const row of rows.results ?? []) {
+    try {
+      results.push({ id: row.id, status: row.status, createdAt: row.created_at, ...await decryptPayload(c.env.PII_ENCRYPTION_KEY, row.encrypted_payload) as object });
+    } catch {
+      results.push({ id: row.id, status: row.status, createdAt: row.created_at, dataUnavailable: true });
+    }
+  }
+  return c.json({ applications: results }, 200, { "cache-control": "no-store" });
+});
+
+app.delete("/api/admin/photographer-applications/:id", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  const admin = await currentAdmin(c);
+  if (!admin) return c.json({ error: "Acesso não autorizado." }, 401);
+  await c.env.DB.prepare("DELETE FROM mgcm_photographer_applications WHERE id=?").bind(c.req.param("id")).run();
+  return c.json({ ok: true });
+});
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
-
 export default app;
