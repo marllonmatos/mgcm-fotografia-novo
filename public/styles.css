@@ -312,3 +312,67 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
   #portfolio .category-card .portfolio-image-credit{right:12px;bottom:12px;font-size:8px;padding:5px 6px}
   #portfolio .category-card:after{inset:8px}
 }
+
+
+/* Cores próprias para cada área/menu — paleta editorial MGCM */
+#inicio.hero{
+  background-color:#cfc4b5;
+}
+#sobre.about-section{
+  background:#eee4df;
+}
+#sobre.about-section .eyebrow{color:#a7654d}
+#sobre.about-section h2{color:#352a27}
+#sobre.about-section>p:last-child{color:#76645e}
+#sobre.about-section .social-links a{
+  background:#f8f3ef;border-color:#d8b8aa;color:#89513f
+}
+#area-cliente.client-access{
+  background:linear-gradient(135deg,#dce2d9 0%,#cbd5ca 100%);
+}
+#area-cliente .eyebrow{color:#526b58}
+#area-cliente h2{color:#26382c}
+#area-cliente .client-access-inner>p:not(.eyebrow){color:#58665a}
+#area-cliente .client-login-form label{color:#344438}
+#area-cliente .client-login-form input{
+  background:#f8faf6;border-color:#aab9a8;color:#26382c
+}
+#area-cliente .client-login-form input:focus{
+  outline:2px solid #6f8a72;border-color:#6f8a72
+}
+#area-cliente .primary-button{
+  background:#526b58;border-color:#526b58;color:#fff
+}
+#area-cliente .primary-button:hover{background:#3e5544;border-color:#3e5544}
+#portfolio.section{background:#f1eee8}
+.page-events{background:#e3e8e5;color:#26342f}
+.page-events main{background:#e3e8e5}
+.page-events .events-intro{
+  background:linear-gradient(135deg,#dce5df,#cbd9d1)!important
+}
+.page-events .events-intro .eyebrow{color:#587566}
+.page-events .events-intro h1{color:#263a30!important}
+.page-events .events-intro p:last-child{color:#65756b!important}
+.page-events .events-gallery{background:#e3e8e5}
+.page-events .event-photo{background:#f5f7f4!important;border-color:#cbd5ce!important}
+.page-events .event-photo figcaption{color:#526d5c!important}
+.page-contact{background:#eee3dc;color:#342b27}
+.page-contact main{background:#eee3dc}
+.page-contact .contact-wrap{background:transparent}
+.page-contact .contact-card{
+  background:#f8f2ed!important;border-color:#dfc9bd!important
+}
+.page-contact .contact-card h1{color:#382b26!important}
+.page-contact .contact-card>p{color:#76665e!important}
+.page-contact .contact-form label{color:#55443d!important}
+.page-contact .contact-form input,
+.page-contact .contact-form textarea{
+  background:#fffaf6!important;border-color:#d8c1b5!important;color:#342b27!important
+}
+.page-contact .back-link{color:#965b45!important}
+@media(prefers-reduced-motion:no-preference){
+  #sobre.about-section,#area-cliente.client-access,
+  .page-events .events-intro,.page-contact .contact-card{
+    transition:background-color .35s ease
+  }
+}
