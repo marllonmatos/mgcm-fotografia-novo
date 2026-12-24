@@ -99,3 +99,29 @@ footer span:first-child{color:#f0c6b6}
 .event-photo{background:#fff!important;border:1px solid var(--line)!important;box-shadow:0 8px 25px rgba(30,25,20,.08)!important}
 .event-photo figcaption{color:var(--accent-dark)!important}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #b66d52;outline-offset:3px}
+
+
+/* Transição suave entre páginas ao navegar pelos menus (navegadores compatíveis). */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root) {
+  animation: mgcm-page-out .28s ease both;
+}
+::view-transition-new(root) {
+  animation: mgcm-page-in .42s ease both;
+}
+@keyframes mgcm-page-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes mgcm-page-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
