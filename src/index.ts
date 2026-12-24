@@ -197,6 +197,15 @@ app.delete("/api/admin/photographer-applications/:id", async (c) => {
 
 
 const DEFAULT_SITE_CONTENT = {
+  menu: [
+    { label: "HOME", url: "/#inicio", visible: true },
+    { label: "QUEM SOMOS", url: "/#sobre", visible: true },
+    { label: "PORTFÓLIO", url: "/#portfolio", visible: true },
+    { label: "ÁLBUNS", url: "/#area-cliente", visible: true },
+    { label: "EVENTOS", url: "/#eventos", visible: true },
+    { label: "ESTÚDIO", url: "/#estudio", visible: true },
+    { label: "CONTATO", url: "/#contato", visible: true }
+  ],
   backgroundImage: "",
   portfolioImages: {} as Record<string, string>,
   instagramUrl: "https://www.instagram.com/mgcm.fotografia/",
@@ -232,7 +241,14 @@ app.put("/api/admin/site-content", async (c) => {
   const safeUrl = (value: string) => { try { return new URL(value).protocol === "https:"; } catch { return false; } };
   if (!safeUrl(instagramUrl) || !safeUrl(googleReviewsUrl)) return c.json({ error: "Informe links válidos começando com https://." }, 400);
   const current = await readSiteContent(c.env.DB);
-  const content = { ...current, instagramUrl, googleReviewsUrl };
+  const menuInput = Array.isArray(body.menu) ? body.menu : undefined;
+  if (menuInput && (menuInput.length > 20 || menuInput.some((item: any) =>
+    !item || typeof item.label !== "string" || item.label.trim().length < 1 || item.label.trim().length > 40 ||
+    typeof item.url !== "string" || item.url.length > 500 ||
+    !(item.url.startsWith("/") || (() => { try { return new URL(item.url).protocol === "https:"; } catch { return false; } })()) ||
+    typeof item.visible !== "boolean"
+  ))) return c.json({ error: "Confira os nomes, links e a visibilidade dos itens do menu." }, 400);
+  const content = { ...current, instagramUrl, googleReviewsUrl, ...(menuInput ? { menu: menuInput.map((item: any) => ({ label: item.label.trim(), url: item.url.trim(), visible: item.visible })) } : {}) };
   await writeSiteContent(c.env.DB, content);
   return c.json({ ok: true, content });
 });
