@@ -216,6 +216,7 @@ async function readSiteContent(db: D1Database) {
   try {
     const content = { ...DEFAULT_SITE_CONTENT, ...JSON.parse(row.content_json) };
     if (Array.isArray(content.menu)) {
+      const menuOrder = ["HOME", "QUEM SOMOS", "PORTFÓLIO", "ÁLBUNS", "EVENTOS", "CONTATO"];
       content.menu = content.menu
         .filter((item: any) => String(item?.label || "").trim().toUpperCase() !== "ESTÚDIO")
         .map((item: any) => {
@@ -223,6 +224,14 @@ async function readSiteContent(db: D1Database) {
           if (label === "EVENTOS") return { ...item, url: "/eventos.html" };
           if (label === "CONTATO") return { ...item, url: "/contato.html" };
           return item;
+        })
+        .sort((a: any, b: any) => {
+          const ai = menuOrder.indexOf(String(a?.label || "").trim().toUpperCase());
+          const bi = menuOrder.indexOf(String(b?.label || "").trim().toUpperCase());
+          if (ai < 0 && bi < 0) return 0;
+          if (ai < 0) return 1;
+          if (bi < 0) return -1;
+          return ai - bi;
         });
     }
     return content;
