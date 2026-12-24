@@ -7,7 +7,7 @@ document.getElementById("year").textContent = new Date().getFullYear();
     const content=await response.json();
     if(content.backgroundImage){
       document.querySelector(".hero").style.backgroundImage=
-        "linear-gradient(90deg,rgba(15,15,15,.88),rgba(15,15,15,.36)),url('"+content.backgroundImage+"')";
+        "linear-gradient(to bottom,rgba(21,21,21,0) 58%,#151515 100%),linear-gradient(90deg,rgba(15,15,15,.88),rgba(15,15,15,.36)),url('"+content.backgroundImage+"')";
       document.querySelector(".hero").style.backgroundSize="cover";
       document.querySelector(".hero").style.backgroundPosition="center";
     }
