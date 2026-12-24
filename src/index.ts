@@ -26,10 +26,22 @@ async function sha256(value: string): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 async function passwordHash(password: string, saltHex?: string): Promise<string> {
-  const salt = saltHex ?? bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt.match(/.{2}/g)!.map((v) => parseInt(v, 16))), iterations: 310000 }, key, 256);
-  return `${salt}:${bytesToHex(new Uint8Array(bits))}`;
+  const stage = "initialization";
+  try {
+    const salt = saltHex ?? bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: Uint8Array.from(salt.match(/.{2}/g)!.map((v) => parseInt(v, 16))),
+      iterations: 310000
+    }, key, 256);
+    return `${salt}:${bytesToHex(new Uint8Array(bits))}`;
+  } catch (error) {
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    console.error("Falha na geração do hash da senha:", detail);
+    throw new Error(`passwordHash failed: ${detail}`);
+  }
 }
 async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, expected] = stored.split(":");
