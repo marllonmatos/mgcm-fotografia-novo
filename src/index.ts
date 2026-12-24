@@ -348,49 +348,55 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
   const encoder = new TextEncoder();
   const safeTitle = albumTitle.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "album";
   const headers = { "content-type": "application/zip", "content-disposition": `attachment; filename="${safeTitle}.zip"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
-  const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const entries: ZipEntry[] = [];
-      let offset = 0;
-      const emit = (bytes: Uint8Array) => { controller.enqueue(bytes); offset += bytes.length; };
+  const generate = async function* (): AsyncGenerator<Uint8Array> {
+    const entries: ZipEntry[] = [];
+    let offset = 0;
+    const emit = (bytes: Uint8Array) => { offset += bytes.length; return bytes; };
+    for (let i = 0; i < photos.length; i++) {
+      const photo = photos[i];
+      const object = await bucket.get(photo.original_key);
+      if (!object) throw new Error("Uma das fotos deste álbum não está disponível.");
+      const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n\\"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
+      const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
+      const stamp = zipDosDate();
+      const localOffset = offset;
+      yield emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0), zipU32(0), zipU16(filename.length), zipU16(0), filename]));
+      let crc = 0xffffffff, size = 0;
+      const reader = object.body.getReader();
       try {
-        for (let i = 0; i < photos.length; i++) {
-          const photo = photos[i];
-          const object = await bucket.get(photo.original_key);
-          if (!object) throw new Error("Uma das fotos deste álbum não está disponível.");
-          const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n\\"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
-          const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
-          const stamp = zipDosDate();
-          const localOffset = offset;
-          emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0), zipU32(0), zipU16(filename.length), zipU16(0), filename]));
-          let crc = 0xffffffff, size = 0;
-          const reader = object.body.getReader();
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              if (!value) continue;
-              crc = zipCrcUpdate(crc, value); size += value.length;
-              emit(value);
-            }
-          } finally { reader.releaseLock(); }
-          crc = (crc ^ 0xffffffff) >>> 0;
-          emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
-          entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
-          if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          crc = zipCrcUpdate(crc, value); size += value.length;
+          yield emit(value);
         }
-        const centralOffset = offset;
-        for (const entry of entries) {
-          emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
-        }
-        const centralSize = offset - centralOffset;
-        emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
-        controller.close();
+      } finally { reader.releaseLock(); }
+      crc = (crc ^ 0xffffffff) >>> 0;
+      yield emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
+      entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
+      if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
+    }
+    const centralOffset = offset;
+    for (const entry of entries) {
+      yield emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
+    }
+    const centralSize = offset - centralOffset;
+    yield emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
+  };
+  const iterator = generate();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const item = await iterator.next();
+        if (item.done) controller.close();
+        else controller.enqueue(item.value);
       } catch (error) {
         console.error("Falha ao gerar ZIP do álbum:", error);
         controller.error(error);
       }
-    }
+    },
+    async cancel() { await iterator.return(undefined); }
   });
   return new Response(body, { headers });
 }
