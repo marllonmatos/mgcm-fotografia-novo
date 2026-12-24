@@ -99,8 +99,9 @@ app.post("/api/admin/bootstrap", async (c) => {
   try {
     await c.env.DB.prepare("INSERT INTO mgcm_admins (id,email,password_hash) VALUES (?,?,?)").bind(id, body.email.trim().toLowerCase(), await passwordHash(body.password)).run();
     return c.json({ ok: true, message: "Administrador inicial criado. Entre pela tela de acesso." }, 201);
-  } catch {
-    return c.json({ error: "Não foi possível criar o administrador." }, 400);
+  } catch (error) {
+    console.error("Falha ao criar administrador inicial:", error);
+    return c.json({ error: "Não foi possível criar o administrador. Consulte os logs do Worker para identificar a causa." }, 400);
   }
 });
 
