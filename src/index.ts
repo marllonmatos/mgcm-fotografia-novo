@@ -202,9 +202,8 @@ const DEFAULT_SITE_CONTENT = {
     { label: "QUEM SOMOS", url: "/#sobre", visible: true },
     { label: "PORTFÓLIO", url: "/#portfolio", visible: true },
     { label: "ÁLBUNS", url: "/#area-cliente", visible: true },
-    { label: "EVENTOS", url: "/#eventos", visible: true },
-    { label: "ESTÚDIO", url: "/#estudio", visible: true },
-    { label: "CONTATO", url: "/#contato", visible: true }
+    { label: "EVENTOS", url: "/eventos.html", visible: true },
+    { label: "CONTATO", url: "/contato.html", visible: true }
   ],
   backgroundImage: "",
   portfolioImages: {} as Record<string, string>,
@@ -214,8 +213,20 @@ const DEFAULT_SITE_CONTENT = {
 async function readSiteContent(db: D1Database) {
   const row = await db.prepare("SELECT content_json FROM mgcm_site_settings WHERE id=1").first<{content_json:string}>();
   if (!row) return DEFAULT_SITE_CONTENT;
-  try { return { ...DEFAULT_SITE_CONTENT, ...JSON.parse(row.content_json) }; }
-  catch { return DEFAULT_SITE_CONTENT; }
+  try {
+    const content = { ...DEFAULT_SITE_CONTENT, ...JSON.parse(row.content_json) };
+    if (Array.isArray(content.menu)) {
+      content.menu = content.menu
+        .filter((item: any) => String(item?.label || "").trim().toUpperCase() !== "ESTÚDIO")
+        .map((item: any) => {
+          const label = String(item?.label || "").trim().toUpperCase();
+          if (label === "EVENTOS") return { ...item, url: "/eventos.html" };
+          if (label === "CONTATO") return { ...item, url: "/contato.html" };
+          return item;
+        });
+    }
+    return content;
+  } catch { return DEFAULT_SITE_CONTENT; }
 }
 async function writeSiteContent(db: D1Database, content: unknown) {
   await db.prepare("INSERT INTO mgcm_site_settings (id,content_json,updated_at) VALUES (1,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET content_json=excluded.content_json,updated_at=CURRENT_TIMESTAMP")
@@ -479,6 +490,60 @@ app.post("/api/client/logout",async c=>{
   const token=readClientCookie(c.req.header("Cookie")??null);
   if(token)await c.env.DB.prepare("DELETE FROM mgcm_client_sessions WHERE id_hash=?").bind(await sha256(token)).run();
   return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":clientCookie("",0),"cache-control":"no-store"}});
+});
+
+
+app.get("/api/events", async (c) => {
+  const rows = await c.env.DB.prepare("SELECT id,title,description,created_at FROM mgcm_event_photos ORDER BY created_at DESC")
+    .all<{id:string;title:string;description:string|null;created_at:string}>();
+  return c.json({ events: (rows.results ?? []).map(row => ({ id: row.id, title: row.title, description: row.description || "", createdAt: row.created_at, image: "/api/events/" + row.id + "/image" })) }, 200, { "cache-control": "no-store" });
+});
+app.get("/api/events/:id/image", async (c) => {
+  const row = await c.env.DB.prepare("SELECT object_key,mime_type FROM mgcm_event_photos WHERE id=?").bind(c.req.param("id")).first<{object_key:string;mime_type:string}>();
+  if (!row) return c.notFound();
+  const object = await c.env.PHOTOS.get(row.object_key);
+  if (!object) return c.notFound();
+  return new Response(object.body, { headers: { "content-type": row.mime_type, "content-disposition": "inline", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" } });
+});
+app.get("/api/admin/events", async (c) => {
+  if (!(await currentAdmin(c))) return c.json({ error: "Acesso não autorizado." }, 401);
+  const rows = await c.env.DB.prepare("SELECT id,title,description,created_at FROM mgcm_event_photos ORDER BY created_at DESC")
+    .all<{id:string;title:string;description:string|null;created_at:string}>();
+  return c.json({ events: rows.results ?? [] }, 200, { "cache-control": "no-store" });
+});
+app.post("/api/admin/events", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!(await currentAdmin(c))) return c.json({ error: "Acesso não autorizado." }, 401);
+  const form = await c.req.formData();
+  const title = String(form.get("title") || "").trim();
+  const description = String(form.get("description") || "").trim();
+  const file = form.get("photo");
+  if (!validText(title, 2, 160) || description.length > 500 || !(file instanceof File)) return c.json({ error: "Informe o nome do evento e selecione uma foto." }, 400);
+  const extensions: Record<string,string> = { "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp" };
+  const ext = extensions[file.type];
+  if (!ext || file.size < 1 || file.size > 25 * 1024 * 1024) return c.json({ error: "Use JPG, PNG ou WebP com até 25 MB por foto." }, 400);
+  const id = crypto.randomUUID();
+  const key = "events/" + id + "." + ext;
+  try {
+    await c.env.PHOTOS.put(key, file.stream(), { httpMetadata: { contentType: file.type } });
+    await c.env.DB.prepare("INSERT INTO mgcm_event_photos (id,title,description,object_key,mime_type,size_bytes) VALUES (?,?,?,?,?,?)")
+      .bind(id, title, description || null, key, file.type, file.size).run();
+    return c.json({ ok: true, event: { id, title } }, 201);
+  } catch (error) {
+    await c.env.PHOTOS.delete(key).catch(() => {});
+    console.error("Falha ao publicar foto de evento:", error);
+    return c.json({ error: "Não foi possível publicar esta foto." }, 500);
+  }
+});
+app.delete("/api/admin/events/:id", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  if (!(await currentAdmin(c))) return c.json({ error: "Acesso não autorizado." }, 401);
+  const id = c.req.param("id");
+  const row = await c.env.DB.prepare("SELECT object_key FROM mgcm_event_photos WHERE id=?").bind(id).first<{object_key:string}>();
+  if (!row) return c.notFound();
+  await c.env.PHOTOS.delete(row.object_key);
+  await c.env.DB.prepare("DELETE FROM mgcm_event_photos WHERE id=?").bind(id).run();
+  return c.json({ ok: true });
 });
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
