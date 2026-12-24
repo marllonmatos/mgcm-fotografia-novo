@@ -524,3 +524,21 @@ footer span:first-child,.admin-footer-link{color:#d5b77f!important}
   #portfolio .category-grid{grid-auto-rows:135px;gap:10px}
   #portfolio .category-card h3{font-size:21px}
 }
+
+
+/* Texto institucional Quem Somos */
+#sobre.about-section .about-story{
+  max-width:900px;
+  margin:26px auto 30px;
+  color:#65564d!important;
+  font:400 clamp(15px,1.25vw,17px)/2 Inter,ui-sans-serif,system-ui,sans-serif;
+  text-wrap:pretty;
+}
+@media(max-width:600px){
+  #sobre.about-section .about-story{
+    margin:22px auto 26px;
+    font-size:15px;
+    line-height:1.85;
+    text-align:left;
+  }
+}
