@@ -137,4 +137,43 @@ $("#setupForm").addEventListener("submit",async e=>{e.preventDefault();const f=n
 $("#logout").addEventListener("click",async()=>{await api("/api/admin/logout",{method:"POST"});show("login")});
 $("#applications").addEventListener("click",async e=>{const id=e.target?.dataset?.delete;if(!id||!confirm("Excluir este cadastro permanentemente?"))return;try{await api("/api/admin/photographer-applications/"+encodeURIComponent(id),{method:"DELETE"});refresh()}catch(err){alert(err.message)}});
 (async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu();loadEvents()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
-</script></body></html>
+</script>
+<style id="mgcm-mobile-admin">
+@media(max-width:800px){
+  html,body{max-width:100%;overflow-x:hidden}
+  .panel{width:100%;padding:22px 14px 56px!important}
+  .panel h1{font-size:clamp(30px,7vw,40px)!important;line-height:1.12}
+  .panel h2{font-size:22px!important}
+  .admin-layout{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+  .admin-side{position:relative!important;top:auto!important;padding:14px!important}
+  .admin-side nav{
+    display:flex!important;flex-wrap:nowrap!important;gap:8px!important;
+    overflow-x:auto;max-width:100%;padding:3px 1px 8px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  }
+  .admin-side nav a{flex:0 0 auto;white-space:nowrap;padding:11px 13px!important}
+  .admin-content{min-width:0;width:100%}
+  .card{padding:17px!important;margin:13px 0!important}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+  .stat{padding:14px!important;min-width:0}
+  .stat strong{font-size:25px!important;overflow-wrap:anywhere}
+  .site-edit-grid{grid-template-columns:minmax(0,1fr)!important}
+  .menu-row{grid-template-columns:minmax(0,1fr)!important}
+  .application{grid-template-columns:minmax(0,1fr)!important}
+  .top,.section-title{align-items:flex-start!important}
+  input,select,textarea{max-width:100%;min-width:0}
+  .form,.social-form{width:100%;max-width:none!important}
+  .btn{min-height:44px;padding:12px 16px}
+}
+@media(max-width:480px){
+  .panel{padding-left:11px!important;padding-right:11px!important}
+  .stats{grid-template-columns:1fr 1fr!important}
+  .stat span{font-size:11px}
+  .stat strong{font-size:22px!important}
+  .card{border-radius:11px!important}
+  .menu-actions{display:grid;grid-template-columns:1fr}
+  .menu-actions .btn{width:100%}
+  .top .btn,.section-title .btn{width:100%}
+}
+</style>
+</body></html>
