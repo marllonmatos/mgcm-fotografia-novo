@@ -11,7 +11,7 @@
 <section id="dashboard" class="hidden">
 <div class="top"><div><p class="eyebrow">CENTRAL DE CONTROLE</p><h1>Visão geral</h1><p>Gerencie seu site, seus álbuns e sua equipe em um só lugar.</p></div><button id="logout" class="btn">Sair</button></div>
 <div class="admin-layout">
-<aside class="admin-side"><div class="side-brand">MGCM <span>FOTOGRAFIA</span></div><p class="muted">Painel administrativo</p><nav><a href="#overview">⌂ &nbsp; Início</a><a href="#albumsCard">▣ &nbsp; Álbuns</a><a href="#siteSettings">✧ &nbsp; Página inicial</a><a href="#photographers">◎ &nbsp; Fotógrafos</a></nav></aside>
+<aside class="admin-side"><div class="side-brand">MGCM <span>FOTOGRAFIA</span></div><p class="muted">Painel administrativo</p><nav><a href="#overview">⌂ &nbsp; Início</a><a href="#albumsCard">▣ &nbsp; Álbuns</a><a href="#siteSettings">✧ &nbsp; Página inicial</a><a href="#eventsCard">▧ &nbsp; Eventos</a><a href="#photographers">◎ &nbsp; Fotógrafos</a></nav></aside>
 <div class="admin-content">
 <div id="overview" class="stats"><div class="stat"><span>Álbuns cadastrados</span><strong id="statAlbums">—</strong></div><div class="stat"><span>Fotos nos álbuns</span><strong id="statPhotos">—</strong></div><div class="stat"><span>Cadastros de fotógrafos</span><strong id="statPhotographers">—</strong></div></div>
 <section class="card" id="menuSettings"><div class="section-title"><h2>Menu da página inicial</h2><span class="muted">NAVEGAÇÃO DO SITE</span></div><p>Edite os nomes, endereços, ordem e visibilidade dos links que aparecem no topo da página inicial.</p><div id="menuEditor" class="menu-editor"></div><div class="menu-actions"><button type="button" class="btn" id="addMenuItem">Adicionar item</button><button type="button" class="btn" id="saveMenu">Salvar menu</button></div><p id="menuMsg" class="muted" role="status"></p></section>
@@ -41,6 +41,7 @@
  </div>
  <h3>Álbuns cadastrados</h3><div id="albumList">Carregando álbuns...</div>
 </section>
+<section class="card" id="eventsCard"><h2>Galeria pública de eventos</h2><p>Publique fotos para visitantes visualizarem na página Eventos. Essas imagens não terão botão de download.</p><form id="eventForm" class="form"><label>Nome do evento<input name="title" required maxlength="160" placeholder="Ex.: Aniversário da Maria"></label><label>Legenda (opcional)<input name="description" maxlength="500" placeholder="Uma breve descrição"></label><label>Foto do evento<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label><button class="btn">Publicar foto na galeria</button><p id="eventMsg" class="muted" role="status"></p></form><h3>Fotos publicadas</h3><div id="eventList">Carregando...</div></section>
 <section class="card" id="photographers"><h2>Cadastros de fotógrafos</h2><p>Informações pessoais exibidas somente nesta área autenticada.</p><div id="applications">Carregando...</div></section>
 </div>
 </div>
@@ -107,10 +108,13 @@ document.querySelectorAll('input[type="file"][data-slot]').forEach(input=>input.
  const data=new FormData();data.append("slot",slot);data.append("image",file);
  try{await api("/api/admin/site-images",{method:"POST",body:data,headers:{}});status.textContent="Imagem atualizada!";}catch(err){status.textContent=err.message;}
 }));
+async function loadEvents(){try{const d=await api("/api/admin/events");$("#eventList").innerHTML=d.events.length?d.events.map(x=>'<article class="application"><div><strong>'+esc(x.title)+'</strong><p>'+esc(x.description||"")+'</p><p class="muted">'+esc(x.created_at||"")+'</p></div><button class="btn danger" data-delete-event="'+esc(x.id)+'">Excluir</button></article>').join(""):"Nenhuma foto publicada ainda.";}catch(e){$("#eventList").textContent=e.message}}
+$("#eventForm").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const msg=$("#eventMsg");msg.textContent="Enviando foto...";try{await api("/api/admin/events",{method:"POST",body:data});msg.textContent="Foto publicada na galeria de eventos!";form.reset();loadEvents();}catch(err){msg.textContent=err.message;}});
+$("#eventList").addEventListener("click",async e=>{const id=e.target?.dataset?.deleteEvent;if(!id)return;if(!confirm("Excluir esta foto da galeria pública?"))return;try{await api("/api/admin/events/"+encodeURIComponent(id),{method:"DELETE"});loadEvents();}catch(err){alert(err.message)}});
 $("#showSetup").addEventListener("click",()=>show("setup"));
-$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu()}catch(err){$("#loginMsg").textContent=err.message}});
+$("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu();loadEvents()}catch(err){$("#loginMsg").textContent=err.message}});
 $("#setupForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/admin/bootstrap",{method:"POST",body:JSON.stringify({setupSecret:f.get("setupSecret"),email:f.get("email"),password:f.get("password")})});$("#setupMsg").textContent=d.message;$("#setupForm").reset()}catch(err){$("#setupMsg").textContent=err.message}});
 $("#logout").addEventListener("click",async()=>{await api("/api/admin/logout",{method:"POST"});show("login")});
 $("#applications").addEventListener("click",async e=>{const id=e.target?.dataset?.delete;if(!id||!confirm("Excluir este cadastro permanentemente?"))return;try{await api("/api/admin/photographer-applications/"+encodeURIComponent(id),{method:"DELETE"});refresh()}catch(err){alert(err.message)}});
-(async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
+(async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu();loadEvents()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
 </script></body></html>
