@@ -34,7 +34,7 @@ async function passwordHash(password: string, saltHex?: string): Promise<string>
       name: "PBKDF2",
       hash: "SHA-256",
       salt: Uint8Array.from(salt.match(/.{2}/g)!.map((v) => parseInt(v, 16))),
-      iterations: 310000
+      iterations: 100000
     }, key, 256);
     return `${salt}:${bytesToHex(new Uint8Array(bits))}`;
   } catch (error) {
