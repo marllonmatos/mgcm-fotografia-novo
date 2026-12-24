@@ -133,3 +133,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 #portfolio .category-card h3{font-size:clamp(22px,2.2vw,28px)}
 @media(max-width:760px){#portfolio .category-card{min-height:175px}}
 @media(max-width:480px){#portfolio .category-card{min-height:165px}}
+
+
+/* Crédito discreto das imagens temporárias do portfólio. */
+#portfolio .category-card{position:relative}
+#portfolio .portfolio-image-credit{
+  position:absolute;right:12px;bottom:11px;z-index:2;
+  color:#fff;background:rgba(25,23,21,.68);padding:6px 8px;
+  border:1px solid rgba(255,255,255,.35);border-radius:2px;
+  font:600 9px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;
+  letter-spacing:.04em;text-decoration:none
+}
+#portfolio .portfolio-image-credit:hover{background:rgba(25,23,21,.92);text-decoration:underline}
