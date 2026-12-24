@@ -22,6 +22,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": {
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG-3Rzivrszf9LGH"
+  },
   "observability": {
     "logs": {
       "enabled": true,
