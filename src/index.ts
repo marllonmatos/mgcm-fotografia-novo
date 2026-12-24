@@ -313,6 +313,88 @@ app.delete("/api/admin/albums/:id",async c=>{
  return c.json({ok:true});
 });
 
+
+function zipU16(value: number): Uint8Array {
+  const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, value, true); return b;
+}
+function zipU32(value: number): Uint8Array {
+  const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, value >>> 0, true); return b;
+}
+function zipJoin(parts: Uint8Array[]): Uint8Array {
+  const size = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(size); let offset = 0;
+  for (const part of parts) { out.set(part, offset); offset += part.length; }
+  return out;
+}
+const ZIP_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); table[n] = c >>> 0; }
+  return table;
+})();
+function zipCrcUpdate(crc: number, bytes: Uint8Array): number {
+  let value = crc;
+  for (let i = 0; i < bytes.length; i++) value = ZIP_CRC_TABLE[(value ^ bytes[i]) & 0xff] ^ (value >>> 8);
+  return value >>> 0;
+}
+function zipDosDate(date = new Date()): { time: number; day: number } {
+  const year = Math.max(1980, date.getFullYear());
+  return { time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2), day: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate() };
+}
+type ZipEntry = { name: Uint8Array; crc: number; size: number; offset: number; time: number; day: number };
+async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; original_name: string; size_bytes: number }[], albumTitle: string): Promise<Response> {
+  const total = photos.reduce((sum, photo) => sum + photo.size_bytes, 0);
+  // ZIP32 supports at most 4 GiB. Keep a safety margin for headers and directory records.
+  if (total > 3_800_000_000 || photos.length > 60_000) return new Response(JSON.stringify({ error: "Este álbum é grande demais para um único arquivo ZIP. Baixe as fotos em grupos menores." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
+  const encoder = new TextEncoder();
+  const safeTitle = albumTitle.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "album";
+  const headers = { "content-type": "application/zip", "content-disposition": `attachment; filename="${safeTitle}.zip"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const entries: ZipEntry[] = [];
+      let offset = 0;
+      const emit = (bytes: Uint8Array) => { controller.enqueue(bytes); offset += bytes.length; };
+      try {
+        for (let i = 0; i < photos.length; i++) {
+          const photo = photos[i];
+          const object = await bucket.get(photo.original_key);
+          if (!object) throw new Error("Uma das fotos deste álbum não está disponível.");
+          const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n\\"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
+          const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
+          const stamp = zipDosDate();
+          const localOffset = offset;
+          emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0), zipU32(0), zipU16(filename.length), zipU16(0), filename]));
+          let crc = 0xffffffff, size = 0;
+          const reader = object.body.getReader();
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value) continue;
+              crc = zipCrcUpdate(crc, value); size += value.length;
+              emit(value);
+            }
+          } finally { reader.releaseLock(); }
+          crc = (crc ^ 0xffffffff) >>> 0;
+          emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
+          entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
+          if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
+        }
+        const centralOffset = offset;
+        for (const entry of entries) {
+          emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
+        }
+        const centralSize = offset - centralOffset;
+        emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
+        controller.close();
+      } catch (error) {
+        console.error("Falha ao gerar ZIP do álbum:", error);
+        controller.error(error);
+      }
+    }
+  });
+  return new Response(body, { headers });
+}
+
 const CLIENT_SESSION_COOKIE = "mgcm_client_session";
 function clientCookie(token: string, maxAge: number) {
   return `${CLIENT_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
@@ -347,6 +429,16 @@ app.get("/api/client/gallery",async c=>{
   const rows=await c.env.DB.prepare("SELECT id,original_name,thumbnail_key FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
     .bind(client.album_id).all<{id:string;original_name:string;thumbnail_key:string|null}>();
   return c.json({album:client.title,photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},200,{"cache-control":"no-store"});
+});
+
+app.get("/api/client/gallery/download", async c => {
+  const client = await currentClient(c);
+  if (!client) return c.json({ error: "Sua sessão expirou. Entre novamente com o nome e a senha do álbum." }, 401);
+  const rows = await c.env.DB.prepare("SELECT original_key,original_name,size_bytes FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{ original_key: string; original_name: string; size_bytes: number }>();
+  const photos = rows.results ?? [];
+  if (!photos.length) return c.json({ error: "Este álbum ainda não possui fotografias." }, 404);
+  return streamAlbumZip(c.env.PHOTOS, photos, client.title);
 });
 app.get("/api/client/photo/:id",async c=>{
   const client=await currentClient(c);
