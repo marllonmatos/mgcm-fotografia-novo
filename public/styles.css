@@ -376,3 +376,117 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
     transition:background-color .35s ease
   }
 }
+
+
+/* DIREÇÃO DE ARTE PREMIUM — MGCM Fotografia */
+:root{
+  --mgcm-espresso:#211c19;
+  --mgcm-ivory:#f3eee6;
+  --mgcm-olive:#344238;
+  --mgcm-champagne:#e9dcd0;
+  --mgcm-petrol:#293b38;
+  --mgcm-wine:#49312f;
+  --mgcm-gold:#c5a36a;
+}
+.site-header{
+  background:rgba(33,28,25,.97)!important;
+  border-bottom:1px solid rgba(197,163,106,.34)!important;
+  box-shadow:0 8px 30px rgba(20,16,13,.12);
+}
+.site-header .brand,.site-header nav a{color:#f3eee6!important}
+.site-header .brand span{color:var(--mgcm-gold)!important}
+.site-header nav a:hover,.site-header nav a:focus-visible{color:var(--mgcm-gold)!important}
+#inicio.hero{
+  background-color:var(--mgcm-espresso)!important;
+  color:var(--mgcm-ivory);
+}
+#inicio.hero .eyebrow{color:var(--mgcm-gold)!important}
+#inicio.hero h1{color:#fffaf3!important}
+#inicio.hero h1 em{color:#d8bd91!important}
+#inicio.hero .hero-copy{color:#e4d9cc!important}
+#inicio.hero .primary-button{
+  background:var(--mgcm-gold)!important;
+  border-color:var(--mgcm-gold)!important;
+  color:#211c19!important;
+}
+#inicio.hero .primary-button:hover{background:#d8bd91!important}
+#portfolio.section{
+  background:var(--mgcm-ivory)!important;
+  color:#29231f;
+}
+#portfolio .section-heading h2{color:#29231f!important}
+#portfolio .section-heading .eyebrow{color:#98764b!important}
+#portfolio .section-heading>p:last-child{border-color:#c9b99f;color:#756b60}
+#area-cliente.client-access{
+  background:linear-gradient(145deg,#344238 0%,#26342c 100%)!important;
+  color:#f3eee6;
+  border-top:1px solid rgba(197,163,106,.35);
+  border-bottom:1px solid rgba(197,163,106,.35);
+}
+#area-cliente .eyebrow{color:#d5b77f!important}
+#area-cliente h2{color:#fffaf3!important}
+#area-cliente .client-access-inner>p:not(.eyebrow){color:#d8ded6!important}
+#area-cliente .client-login-form label{color:#f0e8dc!important}
+#area-cliente .client-login-form input{
+  background:#f7f4ed!important;border:1px solid #a6ad9f!important;color:#29352d!important
+}
+#area-cliente .client-login-form input:focus{outline:2px solid #c5a36a!important}
+#area-cliente .primary-button{
+  background:#c5a36a!important;border-color:#c5a36a!important;color:#211c19!important
+}
+#sobre.about-section{
+  background:linear-gradient(135deg,#e9dcd0 0%,#f2e9df 100%)!important;
+  color:#332823;
+  border-top:1px solid #d8c5b3;
+}
+#sobre.about-section .eyebrow{color:#98704f!important}
+#sobre.about-section h2{color:#332823!important}
+#sobre.about-section>p:last-child{color:#75645a!important}
+#sobre.about-section .social-links a{
+  background:#f8f2eb!important;border:1px solid #cbb59e!important;color:#6e4b38!important
+}
+#sobre.about-section .social-links a:hover{background:#c5a36a!important;color:#211c19!important}
+.page-events,.page-events main,.page-events .events-gallery{
+  background:var(--mgcm-petrol)!important;color:#f3eee6!important
+}
+.page-events .events-intro{
+  background:linear-gradient(135deg,#354b46,#293b38)!important;
+  border-bottom:1px solid rgba(197,163,106,.4);
+}
+.page-events .events-intro .eyebrow{color:#d5b77f!important}
+.page-events .events-intro h1{color:#fffaf3!important}
+.page-events .events-intro p:last-child{color:#d8e0db!important}
+.page-events .event-photo{
+  background:#344943!important;border-color:rgba(213,183,127,.35)!important;
+  box-shadow:0 14px 34px rgba(0,0,0,.2)!important
+}
+.page-events .event-photo figcaption{color:#e1c58e!important}
+.page-contact,.page-contact main{
+  background:var(--mgcm-wine)!important;color:#f3eee6!important
+}
+.page-contact .contact-wrap{background:transparent!important}
+.page-contact .contact-card{
+  background:#f3eee6!important;border:1px solid rgba(197,163,106,.55)!important;
+  box-shadow:0 22px 60px rgba(15,10,9,.24)!important
+}
+.page-contact .contact-card h1{color:#352622!important}
+.page-contact .contact-card>p{color:#75645a!important}
+.page-contact .contact-form label{color:#493a34!important}
+.page-contact .contact-form input,.page-contact .contact-form textarea{
+  background:#fffaf4!important;border-color:#d5c2b2!important;color:#352622!important
+}
+.page-contact .contact-form input:focus,.page-contact .contact-form textarea:focus{
+  outline:2px solid #b99762!important;border-color:#b99762!important
+}
+.page-contact .back-link{color:#8a5d45!important}
+footer{
+  background:#1b1816!important;border-top:1px solid rgba(197,163,106,.35)!important;
+  color:#e8dfd3!important
+}
+footer span:first-child,.admin-footer-link{color:#d5b77f!important}
+@media(prefers-reduced-motion:no-preference){
+  .site-header,.site-header nav a,#portfolio .category-card,
+  #area-cliente .primary-button,#sobre .social-links a{
+    transition:color .25s ease,background-color .25s ease,border-color .25s ease,transform .3s ease,box-shadow .3s ease
+  }
+}
