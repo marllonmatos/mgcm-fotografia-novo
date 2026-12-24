@@ -8,6 +8,24 @@
 .form-wrap{max-width:760px;margin:0 auto;padding:70px 22px 100px}.form-wrap h1{font:clamp(36px,6vw,54px) Georgia,serif;color:#f6f3ee}.form-wrap>p{color:#aaa39a;line-height:1.7}
 form{display:grid;gap:18px;margin-top:34px}.field{display:grid;gap:8px}.field label,.group-label{font-size:13px;color:#e9e2d8}.field input,.field textarea{width:100%;padding:14px;background:#1c1c1b;border:1px solid #ffffff2a;color:#fff;border-radius:2px;font:inherit}.field textarea{min-height:90px;resize:vertical}.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.checks label,.choice label{color:#ddd;font-size:14px}.choice{display:flex;gap:22px}.consent{font-size:12px;line-height:1.6;color:#aaa}.submit{padding:15px 20px;background:#c5a46d;color:#171717;border:0;font-weight:700;cursor:pointer}.submit:disabled{opacity:.45;cursor:not-allowed}.message{min-height:24px;color:#c5a46d}.back{color:#c5a46d;text-decoration:none;font-size:13px}.turnstile{min-height:65px}
 @media(max-width:520px){.checks{grid-template-columns:1fr}.choice{flex-direction:column;gap:10px}}
+
+/* Melhor contraste e leitura no formulário de cadastro */
+.form-wrap .eyebrow{color:#e0bd7b!important;font-weight:700;letter-spacing:.16em}
+.form-wrap h1{color:#fffaf2!important}
+.form-wrap>p:not(.eyebrow){color:#e2ddd5!important}
+.form-wrap .field label,
+.form-wrap .group-label,
+.form-wrap .choice label{color:#f5f1ea!important}
+.form-wrap .consent{color:#d8d2c8!important}
+.form-wrap .field input,
+.form-wrap .field textarea{color:#fff!important;background:#242321;border-color:#756b5c}
+.form-wrap .field input::placeholder,
+.form-wrap .field textarea::placeholder{color:#bdb5aa;opacity:1}
+.form-wrap .back{color:#f0c879!important;font-weight:600}
+.form-wrap .message{color:#f0c879!important;font-weight:600}
+.form-wrap .submit{background:#e0bd7b;color:#171411}
+.form-wrap .submit:disabled{opacity:.7;color:#332b20}
+
 </style>
 </head>
 <body>
