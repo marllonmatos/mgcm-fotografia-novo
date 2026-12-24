@@ -71,6 +71,16 @@
     </section>
   </main>
 
+
+    <section class="photographer-join" id="cadastro-fotografo">
+      <div class="photographer-join-inner">
+        <p class="eyebrow">FAÇA PARTE DA NOSSA EQUIPE</p>
+        <h2>Você é fotógrafo?</h2>
+        <p>Estamos sempre abertos a conhecer novos profissionais. Faça seu cadastro para que nossa equipe possa avaliar seu perfil.</p>
+        <a class="primary-button" href="/cadastro-fotografo.html">Quero me cadastrar</a>
+      </div>
+    </section>
+
   <footer><span>MGCM Fotografia</span><span>© <span id="year"></span> • Todos os direitos reservados</span><a class="admin-footer-link" href="/admin/">Acesso administrativo</a></footer>
   <script>
 (async()=>{try{const r=await fetch("/api/site-content",{cache:"no-store"});if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.menu))return;const nav=document.getElementById("mainNavigation");if(!nav)return;nav.innerHTML=d.menu.filter(x=>x&&x.visible&&x.label&&x.url).map(x=>'<a href="'+String(x.url).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+String(x.label).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</a>').join("");}catch(e){console.warn("Não foi possível carregar o menu.",e)}})();
