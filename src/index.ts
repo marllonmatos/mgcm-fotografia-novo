@@ -243,7 +243,7 @@ app.post("/api/admin/site-images", async (c) => {
   await writeSiteContent(c.env.DB, content);
   return c.json({ ok: true, url, slot });
 });
-\n
+
 
 function makeAlbumSlug(value:string){
  return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,120)||"album";
