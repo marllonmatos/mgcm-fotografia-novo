@@ -611,3 +611,30 @@ footer span:first-child,.admin-footer-link{color:#d5b77f!important}
   .category-grid,.gallery-grid,.events-gallery{grid-template-columns:1fr!important}
   .site-header{padding-left:12px!important;padding-right:12px!important}
 }
+
+/* Chamada pública para cadastro de fotógrafos */
+.photographer-join{
+  padding:76px 22px;
+  background:linear-gradient(135deg,#211c19,#34271b 58%,#171411);
+  border-top:1px solid #c5a36a55;
+  border-bottom:1px solid #c5a36a33;
+  text-align:center;
+}
+.photographer-join-inner{max-width:760px;margin:0 auto}
+.photographer-join h2{
+  margin:12px 0 16px;
+  color:#f5eee3;
+  font:clamp(32px,5vw,48px) Georgia,serif;
+}
+.photographer-join p:not(.eyebrow){
+  max-width:620px;margin:0 auto 26px;
+  color:#d0c4b3;line-height:1.8;
+}
+.photographer-join .primary-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:48px;padding:14px 24px;text-decoration:none;
+}
+@media(max-width:760px){
+  .photographer-join{padding:58px 18px}
+  .photographer-join .primary-button{width:100%;max-width:340px}
+}
