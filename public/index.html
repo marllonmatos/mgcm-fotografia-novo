@@ -11,13 +11,8 @@
 <body>
   <header class="site-header">
     <a class="brand" href="/" aria-label="MGCM Fotografia">MGCM <span>FOTOGRAFIA</span></a>
-    <nav aria-label="Navegação principal">
-      <a href="#inicio">Início</a>
-      <a href="#portfolio">Portfólio</a>
-      <a href="#area-cliente">Área do Cliente</a>
-      <a href="#sobre">Sobre</a>
-      <a class="nav-cta" href="/admin/">Painel admin</a>
-      <a class="nav-cta" href="/cadastro-fotografo.html">Cadastro de fotógrafo</a>
+    <nav id="mainNavigation" aria-label="Navegação principal">
+      <a href="/#inicio">HOME</a><a href="/#sobre">QUEM SOMOS</a><a href="/#portfolio">PORTFÓLIO</a><a href="/#area-cliente">ÁLBUNS</a><a href="/#eventos">EVENTOS</a><a href="/#estudio">ESTÚDIO</a><a href="/#contato">CONTATO</a>
     </nav>
   </header>
 
@@ -77,6 +72,9 @@
   </main>
 
   <footer><span>MGCM Fotografia</span><span>© <span id="year"></span> • Todos os direitos reservados</span></footer>
-  <script src="/app.js" defer></script>
+  <script>
+(async()=>{try{const r=await fetch("/api/site-content",{cache:"no-store"});if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.menu))return;const nav=document.getElementById("mainNavigation");if(!nav)return;nav.innerHTML=d.menu.filter(x=>x&&x.visible&&x.label&&x.url).map(x=>'<a href="'+String(x.url).replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+String(x.label).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+'</a>').join("");}catch(e){console.warn("Não foi possível carregar o menu.",e)}})();
+</script>
+<script src="/app.js" defer></script>
 </body>
 </html>
