@@ -542,3 +542,20 @@ footer span:first-child,.admin-footer-link{color:#d5b77f!important}
     text-align:left;
   }
 }
+
+/* Menu flutuante: permanece visível durante a navegação pela página. */
+.site-header{
+  position:sticky!important;
+  top:0;
+  z-index:1000!important;
+  width:100%;
+  box-shadow:0 8px 26px rgba(20,16,13,.16)!important;
+  backdrop-filter:blur(14px);
+}
+#inicio,#sobre,#portfolio,#albuns,#eventos,#contato{
+  scroll-margin-top:110px;
+}
+@media(max-width:760px){
+  .site-header{top:0;padding-top:12px;padding-bottom:12px}
+  #inicio,#sobre,#portfolio,#albuns,#eventos,#contato{scroll-margin-top:145px}
+}
