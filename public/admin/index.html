@@ -22,6 +22,15 @@ body{background:#f5f3ef!important;color:#262522!important}
 .eyebrow{color:#a95f46!important}
 .danger{background:#8c3939!important;color:#fff!important;border-color:#8c3939!important}
 @media(max-width:800px){.admin-side nav a{border:1px solid #dedad3!important}}
+</style><style id="mgcm-album-photo-manager">
+.album-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px;margin:14px 0}
+.album-photo-card{min-width:0;border:1px solid #dedad3;background:#faf9f7;padding:8px;border-radius:8px;overflow:hidden}
+.album-photo-card img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#e8e4dc;border-radius:5px}
+.album-photo-meta{display:grid;gap:6px;padding:7px 2px 2px}
+.album-photo-meta strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#262522}
+.album-photo-meta small{font-size:11px;color:#77736d}
+.album-photo-meta .btn{padding:8px;font-size:11px}
+@media(max-width:480px){.album-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 </style></head><body>
 <header class="site-header"><a class="brand" href="/">MGCM <span>FOTOGRAFIA</span></a><span class="muted">Área restrita</span></header>
 <main class="panel">
@@ -55,7 +64,9 @@ body{background:#f5f3ef!important;color:#262522!important}
  <div id="newAlbumUpload" class="hidden">
   <p><strong id="createdAlbumName"></strong></p>
   <p class="muted">Adicione novas fotos a este álbum. As fotos existentes, o link e a senha do cliente serão mantidos.</p>
-  <input id="albumPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+  <label>Selecionar fotos<input id="albumPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+  <label>Ou selecionar uma pasta inteira com fotos<input id="albumFolder" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory directory multiple></label>
+  <p class="muted">Você pode escolher fotos avulsas ou uma pasta. Os arquivos originais serão mantidos; miniaturas leves serão criadas automaticamente para acelerar a galeria.</p>
   <button id="uploadAlbumPhotos" class="btn" type="button">Adicionar fotos ao álbum</button>
   <p id="uploadProgress" class="muted" role="status"></p>
   <p id="managedPhotoCount" class="muted"></p>
@@ -96,7 +107,7 @@ async function loadAlbumPhotos(){
  const root=$("#managedAlbumPhotos");root.textContent="Carregando fotos...";
  try{
   const d=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
-  root.innerHTML=d.photos.length?d.photos.map(p=>`<article class="application"><div><strong>${esc(p.name)}</strong><p class="muted">${(Number(p.sizeBytes)||0)/1024/1024<0.01?"":(Number(p.sizeBytes)/1024/1024).toFixed(2)+" MB"}</p></div><button type="button" class="btn danger" data-delete-photo="${esc(p.id)}">Excluir foto</button></article>`).join(""):"Este álbum ainda não tem fotos.";
+  root.innerHTML=d.photos.length?'<div class="album-photo-grid">'+d.photos.map(p=>`<article class="album-photo-card"><img loading="lazy" decoding="async" src="/api/admin/albums/${encodeURIComponent(activeAlbumId)}/photos/${encodeURIComponent(p.id)}/preview" alt="${esc(p.name)}"><div class="album-photo-meta"><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${(Number(p.sizeBytes)||0)/1024/1024<0.01?"":(Number(p.sizeBytes)/1024/1024).toFixed(2)+" MB"}</small><button type="button" class="btn danger" data-delete-photo="${esc(p.id)}">Excluir foto</button></div></article>`).join("")+'</div>':"Este álbum ainda não tem fotos.";
   $("#managedPhotoCount").textContent=d.photos.length+" foto(s) neste álbum.";
  }catch(e){root.textContent=e.message}
 }
@@ -109,19 +120,30 @@ $("#albumForm").addEventListener("submit",async e=>{
   e.currentTarget.reset();loadAlbums();
  }catch(err){$("#albumMsg").textContent=err.message}
 });
+async function makeAlbumThumbnail(file){
+ const bitmap=await createImageBitmap(file);
+ const max=640,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext("2d",{alpha:false});ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+ return await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.68));
+}
 $("#uploadAlbumPhotos").addEventListener("click",async()=>{
- const files=Array.from($("#albumPhotos").files||[]);
+ const selected=[...Array.from($("#albumPhotos").files||[]),...Array.from($("#albumFolder").files||[])];
+ const files=selected.filter((file,index)=>selected.findIndex(other=>other.name===file.name&&other.size===file.size&&other.lastModified===file.lastModified)===index);
  if(!activeAlbumId){$("#uploadProgress").textContent="Crie ou selecione um álbum primeiro.";return}
- if(!files.length){$("#uploadProgress").textContent="Selecione pelo menos uma foto.";return}
+ if(!files.length){$("#uploadProgress").textContent="Selecione fotos ou uma pasta com imagens.";return}
  const button=$("#uploadAlbumPhotos");button.disabled=true;let done=0,failed=0;
  for(const file of files){
-  const data=new FormData();data.append("photo",file);
-  try{await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});done++}
-  catch(err){failed++;$("#uploadProgress").textContent="Enviadas "+done+" de "+files.length+"; falha em "+file.name+": "+err.message}
-  if(!failed||done+failed<files.length)$("#uploadProgress").textContent="Enviando: "+(done+failed)+" de "+files.length+" · concluídas: "+done;
+  try{
+   const thumbnail=await makeAlbumThumbnail(file);
+   if(!thumbnail)throw new Error("Não foi possível criar a miniatura.");
+   const data=new FormData();data.append("photo",file,file.name);data.append("thumbnail",thumbnail,file.name.replace(/\\.[^.]+$/,"")+".webp");
+   await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});done++;
+  }catch(err){failed++;$("#uploadProgress").textContent="Falha em "+file.name+": "+err.message}
+  $("#uploadProgress").textContent="Enviando "+(done+failed)+" de "+files.length+" · concluídas: "+done+" · falhas: "+failed;
  }
  $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) adicionada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
- button.disabled=false;$("#albumPhotos").value="";await loadAlbums();await loadAlbumPhotos();
+ button.disabled=false;$("#albumPhotos").value="";$("#albumFolder").value="";await loadAlbums();await loadAlbumPhotos();
 });
 $("#albumList").addEventListener("click",async e=>{
  const manage=e.target?.closest("[data-manage-album]");
