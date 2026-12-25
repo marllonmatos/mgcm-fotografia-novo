@@ -482,6 +482,22 @@ app.get("/api/client/gallery/download", async c => {
   if (!photos.length) return c.json({ error: "Este álbum ainda não possui fotografias." }, 404);
   return streamAlbumZip(c.env.PHOTOS, photos, client.title);
 });
+app.post("/api/client/gallery/download-matched", async c => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  const client = await currentClient(c);
+  if (!client) return c.json({ error: "Sua sessão expirou. Entre novamente com o nome e a senha do álbum." }, 401);
+  const body = await c.req.json<{ ids?: unknown }>().catch(() => ({}));
+  if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 1000 || body.ids.some(id => typeof id !== "string" || id.length > 80)) {
+    return c.json({ error: "Selecione pelo menos uma foto encontrada." }, 400);
+  }
+  const wanted = new Set(body.ids as string[]);
+  const rows = await c.env.DB.prepare("SELECT id,original_key,original_name,size_bytes FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{id:string;original_key:string;original_name:string;size_bytes:number}>();
+  const photos = (rows.results ?? []).filter(photo => wanted.has(photo.id));
+  if (!photos.length) return c.json({ error: "Nenhuma foto encontrada para baixar." }, 404);
+  return streamAlbumZip(c.env.PHOTOS, photos, client.title + "-fotos-encontradas");
+});
+
 app.get("/api/client/photo/:id",async c=>{
   const client=await currentClient(c);
   if(!client)return c.json({error:"Acesso expirado."},401);
