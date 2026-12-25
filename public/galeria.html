@@ -34,7 +34,19 @@ const gallery=document.getElementById("gallery"), matchedGallery=document.getEle
 const galleryStatus=document.getElementById("galleryStatus");
 const downloadAlbum=document.getElementById("downloadAlbum");
 let allPhotos=[],matchedIds=[];
-downloadAlbum.addEventListener("click",()=>{galleryStatus.textContent="Preparando o arquivo ZIP do álbum. Aguarde o início do download.";});
+downloadAlbum.addEventListener("click",async(event)=>{
+ event.preventDefault();if(downloadAlbum.dataset.busy==="1")return;downloadAlbum.dataset.busy="1";downloadAlbum.setAttribute("aria-busy","true");
+ galleryStatus.textContent="Preparando o arquivo ZIP do álbum...";
+ try{
+  const response=await fetch(downloadAlbum.href,{credentials:"same-origin",cache:"no-store"});
+  const type=response.headers.get("content-type")||"";
+  if(!response.ok||!type.includes("application/zip")){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Não foi possível baixar o álbum. Entre novamente na galeria e tente outra vez.");}
+  const blob=await response.blob();if(!blob.size)throw new Error("O arquivo do álbum veio vazio. Tente novamente.");
+  const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="album-mgcm.zip";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  galleryStatus.textContent="Download do álbum iniciado.";
+ }catch(error){galleryStatus.textContent=error.message||"Falha ao baixar o álbum."}
+ finally{downloadAlbum.dataset.busy="0";downloadAlbum.removeAttribute("aria-busy");}
+});
 
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function downloadPhoto(photo){
@@ -73,9 +85,12 @@ function smallImage(img,maxSide=320){
  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round((img.naturalWidth||img.width)*scale));canvas.height=Math.max(1,Math.round((img.naturalHeight||img.height)*scale));
  const context=canvas.getContext("2d",{alpha:false});context.drawImage(img,0,0,canvas.width,canvas.height);return canvas;
 }
-async function descriptors(img){
- const reduced=smallImage(img);
- return faceapi.detectAllFaces(reduced,new faceapi.TinyFaceDetectorOptions({inputSize:160,scoreThreshold:.4})).withFaceLandmarks(true).withFaceDescriptors();
+async function descriptors(img,maxSide=320){
+ const reduced=smallImage(img,maxSide);
+ let results=await faceapi.detectAllFaces(reduced,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.25})).withFaceLandmarks(true).withFaceDescriptors();
+ // Segunda tentativa mais sensível para selfies com rosto menor ou iluminação irregular.
+ if(!results.length)results=await faceapi.detectAllFaces(reduced,new faceapi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:.18})).withFaceLandmarks(true).withFaceDescriptors();
+ return results;
 }
 async function prepareFaceModels(){
  const modelUrl="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
@@ -96,7 +111,7 @@ findButton.addEventListener("click",async()=>{
  try{
   status.textContent="Preparando o reconhecimento facial...";
   await prepareFaceModels();
-  objectUrl=URL.createObjectURL(selfie.files[0]);const referenceImage=await loadImage(objectUrl);const reference=await descriptors(referenceImage);
+  objectUrl=URL.createObjectURL(selfie.files[0]);const referenceImage=await loadImage(objectUrl);const reference=await descriptors(referenceImage,640);
   URL.revokeObjectURL(objectUrl);objectUrl=null;selfie.value="";
   if(!reference.length)throw new Error("Não encontramos um rosto na selfie. Tente outra foto, de frente e com boa iluminação.");
   if(!allPhotos.length)throw new Error("Este álbum não possui fotos para comparar.");
