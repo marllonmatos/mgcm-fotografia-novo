@@ -325,13 +325,13 @@ app.get("/api/admin/albums/:id/photos",async c=>{
 });
 app.get("/api/admin/albums/:id/photos/:photoId/preview",async c=>{
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
- const row=await c.env.DB.prepare("SELECT thumbnail_key FROM mgcm_photos WHERE id=? AND album_id=?")
-  .bind(c.req.param("photoId"),c.req.param("id")).first<{thumbnail_key:string|null}>();
+ const row=await c.env.DB.prepare("SELECT thumbnail_key,original_key,mime_type FROM mgcm_photos WHERE id=? AND album_id=?")
+  .bind(c.req.param("photoId"),c.req.param("id")).first<{thumbnail_key:string|null;original_key:string;mime_type:string}>();
  if(!row)return c.notFound();
- if(!row.thumbnail_key)return c.json({error:"Miniatura indisponível para esta foto."},404);
- const object=await c.env.PHOTOS.get(row.thumbnail_key);
+ const useThumbnail=Boolean(row.thumbnail_key);
+ const object=await c.env.PHOTOS.get(useThumbnail?row.thumbnail_key!:row.original_key);
  if(!object)return c.notFound();
- return new Response(object.body,{headers:{"content-type":"image/webp","cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}});
+ return new Response(object.body,{headers:{"content-type":useThumbnail?"image/webp":row.mime_type,"cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}});
 });
 app.post("/api/admin/albums/:id/photos",async c=>{
  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
