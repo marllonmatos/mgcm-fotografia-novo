@@ -54,10 +54,12 @@ body{background:#f5f3ef!important;color:#262522!important}
  <p id="albumMsg" class="muted" role="status"></p>
  <div id="newAlbumUpload" class="hidden">
   <p><strong id="createdAlbumName"></strong></p>
-  <p class="muted">Selecione as fotos. Elas serão enviadas uma a uma para evitar falhas em envios grandes.</p>
+  <p class="muted">Adicione novas fotos a este álbum. As fotos existentes, o link e a senha do cliente serão mantidos.</p>
   <input id="albumPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
-  <button id="uploadAlbumPhotos" class="btn" type="button">Enviar fotos selecionadas</button>
+  <button id="uploadAlbumPhotos" class="btn" type="button">Adicionar fotos ao álbum</button>
   <p id="uploadProgress" class="muted" role="status"></p>
+  <p id="managedPhotoCount" class="muted"></p>
+  <h3>Fotos deste álbum</h3><div id="managedAlbumPhotos">Selecione um álbum para visualizar as fotos.</div>
  </div>
  <h3>Álbuns cadastrados</h3><div id="albumList">Carregando álbuns...</div>
 </section>
@@ -78,15 +80,32 @@ let activeAlbumId=null;
 async function loadAlbums(){
  try{
   const d=await api("/api/admin/albums");
-  $("#statAlbums").textContent=d.albums.length;$("#statPhotos").textContent=d.albums.reduce((sum,a)=>sum+(Number(a.photoCount)||0),0);$("#albumList").innerHTML=d.albums.length?d.albums.map(a=>`<article class="application"><div><strong>${esc(a.title)}</strong><p>${a.photoCount} foto(s) · ${a.isPublished?"Publicado":"Não publicado"}</p><p class="muted">Nome para o cliente: ${esc(a.title)}</p></div><button class="btn danger" data-delete-album="${esc(a.id)}">Excluir álbum</button></article>`).join(""):"Nenhum álbum cadastrado ainda.";
+  $("#statAlbums").textContent=d.albums.length;$("#statPhotos").textContent=d.albums.reduce((sum,a)=>sum+(Number(a.photoCount)||0),0);
+  $("#albumList").innerHTML=d.albums.length?d.albums.map(a=>`<article class="application"><div><strong>${esc(a.title)}</strong><p>${a.photoCount} foto(s) · ${a.isPublished?"Publicado":"Não publicado"}</p><p class="muted">Nome para o cliente: ${esc(a.title)}</p></div><div class="menu-actions"><button type="button" class="btn" data-manage-album="${esc(a.id)}" data-album-title="${esc(a.title)}">Gerenciar fotos</button><button type="button" class="btn danger" data-delete-album="${esc(a.id)}">Excluir álbum</button></div></article>`).join(""):"Nenhum álbum cadastrado ainda.";
  }catch(e){$("#albumList").textContent=e.message}
+}
+async function manageAlbum(id,title){
+ activeAlbumId=id;
+ $("#createdAlbumName").textContent="Gerenciando álbum: "+title;
+ $("#newAlbumUpload").classList.remove("hidden");
+ $("#uploadProgress").textContent="Você pode acrescentar fotos sem alterar o link ou a senha do cliente.";
+ await loadAlbumPhotos();
+}
+async function loadAlbumPhotos(){
+ if(!activeAlbumId)return;
+ const root=$("#managedAlbumPhotos");root.textContent="Carregando fotos...";
+ try{
+  const d=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
+  root.innerHTML=d.photos.length?d.photos.map(p=>`<article class="application"><div><strong>${esc(p.name)}</strong><p class="muted">${(Number(p.sizeBytes)||0)/1024/1024<0.01?"":(Number(p.sizeBytes)/1024/1024).toFixed(2)+" MB"}</p></div><button type="button" class="btn danger" data-delete-photo="${esc(p.id)}">Excluir foto</button></article>`).join(""):"Este álbum ainda não tem fotos.";
+  $("#managedPhotoCount").textContent=d.photos.length+" foto(s) neste álbum.";
+ }catch(e){root.textContent=e.message}
 }
 $("#albumForm").addEventListener("submit",async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget);
  try{
   const d=await api("/api/admin/albums",{method:"POST",body:JSON.stringify({title:f.get("title"),password:f.get("password")})});
-  activeAlbumId=d.album.id;$("#createdAlbumName").textContent="Álbum criado: "+d.album.title;
-  $("#newAlbumUpload").classList.remove("hidden");$("#albumMsg").textContent="Álbum criado. Agora selecione as fotos.";
+  $("#albumMsg").textContent="Álbum criado. Agora você pode adicionar fotos.";
+  await manageAlbum(d.album.id,d.album.title);
   e.currentTarget.reset();loadAlbums();
  }catch(err){$("#albumMsg").textContent=err.message}
 });
@@ -101,13 +120,20 @@ $("#uploadAlbumPhotos").addEventListener("click",async()=>{
   catch(err){failed++;$("#uploadProgress").textContent="Enviadas "+done+" de "+files.length+"; falha em "+file.name+": "+err.message}
   if(!failed||done+failed<files.length)$("#uploadProgress").textContent="Enviando: "+(done+failed)+" de "+files.length+" · concluídas: "+done;
  }
- $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) enviada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
- button.disabled=false;$("#albumPhotos").value="";loadAlbums();
+ $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) adicionada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
+ button.disabled=false;$("#albumPhotos").value="";await loadAlbums();await loadAlbumPhotos();
 });
 $("#albumList").addEventListener("click",async e=>{
- const id=e.target?.dataset?.deleteAlbum;if(!id)return;
+ const manage=e.target?.closest("[data-manage-album]");
+ if(manage){await manageAlbum(manage.dataset.manageAlbum,manage.dataset.albumTitle);return;}
+ const id=e.target?.closest("[data-delete-album]")?.dataset.deleteAlbum;if(!id)return;
  if(!confirm("Excluir este álbum e todas as fotos armazenadas nele? Esta ação não pode ser desfeita."))return;
- try{await api("/api/admin/albums/"+encodeURIComponent(id),{method:"DELETE"});loadAlbums();}catch(err){alert(err.message)}
+ try{await api("/api/admin/albums/"+encodeURIComponent(id),{method:"DELETE"});if(activeAlbumId===id){activeAlbumId=null;$("#newAlbumUpload").classList.add("hidden");}await loadAlbums();}catch(err){alert(err.message)}
+});
+$("#managedAlbumPhotos").addEventListener("click",async e=>{
+ const id=e.target?.closest("[data-delete-photo]")?.dataset.deletePhoto;if(!id)return;
+ if(!confirm("Excluir esta foto do álbum?"))return;
+ try{await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/"+encodeURIComponent(id),{method:"DELETE"});await loadAlbumPhotos();await loadAlbums();}catch(err){alert(err.message)}
 });
 
 let menuItems=[];
