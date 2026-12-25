@@ -323,6 +323,16 @@ app.get("/api/admin/albums/:id/photos",async c=>{
   .bind(albumId).all<{id:string;original_name:string;size_bytes:number;created_at:string}>();
  return c.json({photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,sizeBytes:p.size_bytes,createdAt:p.created_at}))},200,{"cache-control":"no-store"});
 });
+app.get("/api/admin/albums/:id/photos/:photoId/preview",async c=>{
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const row=await c.env.DB.prepare("SELECT thumbnail_key FROM mgcm_photos WHERE id=? AND album_id=?")
+  .bind(c.req.param("photoId"),c.req.param("id")).first<{thumbnail_key:string|null}>();
+ if(!row)return c.notFound();
+ if(!row.thumbnail_key)return c.json({error:"Miniatura indisponível para esta foto."},404);
+ const object=await c.env.PHOTOS.get(row.thumbnail_key);
+ if(!object)return c.notFound();
+ return new Response(object.body,{headers:{"content-type":"image/webp","cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}});
+});
 app.post("/api/admin/albums/:id/photos",async c=>{
  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
@@ -333,14 +343,18 @@ app.post("/api/admin/albums/:id/photos",async c=>{
  const extensions:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
  const ext=extensions[file.type];
  if(!ext||file.size<1||file.size>25*1024*1024)return c.json({error:"Use JPG, PNG ou WebP com até 25 MB por foto."},400);
- const id=crypto.randomUUID();const key="albums/"+album.id+"/"+id+"."+ext;
+ const thumbnail=form.get("thumbnail");
+ if(!(thumbnail instanceof File)||thumbnail.type!=="image/webp"||thumbnail.size<1||thumbnail.size>500*1024)
+  return c.json({error:"Não foi possível preparar a miniatura. Tente selecionar a foto novamente."},400);
+ const id=crypto.randomUUID();const key="albums/"+album.id+"/"+id+"."+ext;const thumbKey="albums/"+album.id+"/thumbs/"+id+".webp";
  try{
   await c.env.PHOTOS.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
-  await c.env.DB.prepare("INSERT INTO mgcm_photos (id,album_id,original_key,thumbnail_key,original_name,mime_type,size_bytes) VALUES (?,?,?,NULL,?,?,?)")
-   .bind(id,album.id,key,file.name.slice(0,255),file.type,file.size).run();
+  await c.env.PHOTOS.put(thumbKey,thumbnail.stream(),{httpMetadata:{contentType:"image/webp"}});
+  await c.env.DB.prepare("INSERT INTO mgcm_photos (id,album_id,original_key,thumbnail_key,original_name,mime_type,size_bytes) VALUES (?,?,?,?,?,?,?)")
+   .bind(id,album.id,key,thumbKey,file.name.slice(0,255),file.type,file.size).run();
   return c.json({ok:true,photo:{id,name:file.name}},201);
  }catch{
-  await c.env.PHOTOS.delete(key).catch(()=>{});
+  await c.env.PHOTOS.delete(key).catch(()=>{});await c.env.PHOTOS.delete(thumbKey).catch(()=>{});
   return c.json({error:"Falha ao armazenar esta foto. Tente enviá-la novamente."},500);
  }
 });
