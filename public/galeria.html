@@ -5,10 +5,61 @@
 </style></head><body>
 <header class="site-header"><a class="brand" href="/">MGCM <span>FOTOGRAFIA</span></a><a href="/" style="color:#c5a46d;text-decoration:none;font-size:12px">Voltar ao início</a></header>
 <main class="gallery-wrap"><div class="gallery-top"><div><p class="eyebrow">ÁREA DO CLIENTE</p><h1 id="albumTitle" style="font:42px Georgia,serif">Sua galeria</h1><p class="gallery-note">Visualize suas fotos e baixe os arquivos originais.</p></div><button class="gallery-btn" id="logout">Sair da galeria</button></div>
-<div class="gallery-actions"><a class="gallery-btn" id="downloadAlbum" href="/api/client/gallery/download">Baixar álbum completo (ZIP)</a></div><div id="gallery" class="gallery-grid"><p class="gallery-empty">Carregando suas fotografias...</p></div></main>
+<div class="gallery-actions"><a class="gallery-btn" id="downloadAlbum" href="/api/client/gallery/download">Baixar álbum completo (ZIP)</a></div>
+<section class="face-search" aria-labelledby="faceSearchTitle">
+<h2 id="faceSearchTitle">Encontre suas fotos</h2>
+<p>Envie uma selfie nítida, de frente e com boa iluminação. A comparação acontece neste aparelho; a selfie não é enviada nem armazenada no site.</p>
+<label class="face-file">Escolher selfie <input id="selfie" type="file" accept="image/jpeg,image/png,image/webp" capture="user"></label>
+<label class="face-consent"><input id="faceConsent" type="checkbox"> Concordo em usar temporariamente minha imagem facial para localizar fotos semelhantes neste álbum. Entendo que se trata de dado biométrico sensível.</label>
+<button class="gallery-btn" id="findFaces" type="button" disabled>Encontrar minhas fotos</button>
+<p id="faceStatus" role="status" aria-live="polite"></p>
+<div class="gallery-actions" id="matchedActions" hidden><button class="gallery-btn" id="downloadMatched" type="button">Baixar fotos encontradas (ZIP)</button></div>
+<div id="matchedGallery" class="gallery-grid"></div>
+</section>
+<style>
+.face-search{margin-top:30px;padding:24px;background:#211c19;border:1px solid #c5a36a55;color:#f3eee6}
+.face-search h2{font:30px Georgia,serif;color:#c5a36a;margin:0 0 10px}
+.face-search p{font-size:13px;line-height:1.7;color:#d2c8bc}
+.face-file{display:inline-block;margin:10px 0;padding:12px 16px;border:1px solid #c5a36a;color:#c5a36a;cursor:pointer}
+.face-file input{display:block;margin-top:8px;max-width:100%;color:#eee}
+.face-consent{display:flex;gap:10px;align-items:flex-start;margin:12px 0 18px;font-size:12px;line-height:1.6;color:#eee}
+.face-consent input{margin-top:3px}
+#faceStatus{min-height:22px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script>
-const gallery=document.getElementById("gallery");
+const gallery=document.getElementById("gallery"), matchedGallery=document.getElementById("matchedGallery");
+let allPhotos=[],matchedIds=[];
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-(async()=>{try{const r=await fetch("/api/client/gallery",{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Não foi possível carregar a galeria.");document.getElementById("albumTitle").textContent=d.album;gallery.innerHTML=d.photos.length?d.photos.map(p=>'<article class="photo-card"><a href="'+esc(p.download)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(p.thumbnail)+'" alt="'+esc(p.name)+'"></a><p>'+esc(p.name)+'</p><a href="'+esc(p.download)+'">Baixar original</a></article>').join(""):'<p class="gallery-empty">Este álbum ainda não possui fotografias.</p>';}catch(e){gallery.innerHTML='<p class="gallery-empty">'+esc(e.message)+' <a href="/" style="color:#c5a46d">Voltar ao início</a></p>'}})();
+(async()=>{try{const r=await fetch("/api/client/gallery",{cache:"no-store"});const d=await r.json();if(!r.ok)throw new Error(d.error||"Não foi possível carregar a galeria.");allPhotos=d.photos;document.getElementById("albumTitle").textContent=d.album;gallery.innerHTML=d.photos.length?d.photos.map(p=>'<article class="photo-card"><a href="'+esc(p.download)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(p.thumbnail)+'" alt="'+esc(p.name)+'"></a><p>'+esc(p.name)+'</p><a href="'+esc(p.download)+'">Baixar original</a></article>').join(""):'<p class="gallery-empty">Este álbum ainda não possui fotografias.</p>';}catch(e){gallery.innerHTML='<p class="gallery-empty">'+esc(e.message)+' <a href="/" style="color:#c5a46d">Voltar ao início</a></p>'}})();
 document.getElementById("logout").addEventListener("click",async()=>{await fetch("/api/client/logout",{method:"POST"});location.href="/"});
+const selfie=document.getElementById("selfie"),consent=document.getElementById("faceConsent"),findButton=document.getElementById("findFaces"),status=document.getElementById("faceStatus");
+function updateReady(){findButton.disabled=!(selfie.files&&selfie.files[0]&&consent.checked)}
+selfie.addEventListener("change",updateReady);consent.addEventListener("change",updateReady);
+function loadImage(url){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error("Não foi possível abrir uma foto do álbum."));img.src=url;});}
+async function descriptors(img){return faceapi.detectAllFaces(img,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.45})).withFaceLandmarks().withFaceDescriptors();}
+findButton.addEventListener("click",async()=>{
+ if(!selfie.files[0]||!consent.checked)return;
+ findButton.disabled=true;matchedGallery.innerHTML="";matchedIds=[];document.getElementById("matchedActions").hidden=true;
+ try{
+  status.textContent="Carregando o reconhecimento facial...";
+  const modelUrl="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+  await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl),faceapi.nets.faceLandmark68Net.loadFromUri(modelUrl),faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl)]);
+  const objectUrl=URL.createObjectURL(selfie.files[0]);const referenceImage=await loadImage(objectUrl);const reference=await descriptors(referenceImage);URL.revokeObjectURL(objectUrl);selfie.value="";
+  if(!reference.length)throw new Error("Não encontramos um rosto na selfie. Tente outra foto, de frente e com boa iluminação.");
+  const found=[];
+  for(let i=0;i<allPhotos.length;i++){
+   status.textContent="Analisando foto "+(i+1)+" de "+allPhotos.length+"...";
+   try{const img=await loadImage(allPhotos[i].thumbnail);const faces=await descriptors(img);const distance=faces.reduce((best,face)=>Math.min(best,faceapi.euclideanDistance(reference[0].descriptor,face.descriptor)),Infinity);if(distance<0.52)found.push(allPhotos[i]);}catch(err){console.warn("Foto não analisada",allPhotos[i].id,err)}
+   if(i%6===5)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  matchedIds=found.map(p=>p.id);
+  matchedGallery.innerHTML=found.length?found.map(p=>'<article class="photo-card"><a href="'+esc(p.download)+'" target="_blank" rel="noopener"><img loading="lazy" src="'+esc(p.thumbnail)+'" alt="'+esc(p.name)+'"></a><p>'+esc(p.name)+'</p><a href="'+esc(p.download)+'">Baixar original</a></article>').join(""):'<p class="gallery-empty">Não encontramos fotos semelhantes. Tente uma selfie mais nítida e de frente.</p>';
+  document.getElementById("matchedActions").hidden=!found.length;status.textContent=found.length+" foto(s) encontrada(s). Confira antes de baixar.";
+ }catch(err){status.textContent=err.message||"Falha na busca facial."}finally{findButton.disabled=false;updateReady();}
+});
+document.getElementById("downloadMatched").addEventListener("click",async()=>{
+ if(!matchedIds.length)return;const button=document.getElementById("downloadMatched");button.disabled=true;status.textContent="Preparando o ZIP...";
+ try{const response=await fetch("/api/client/gallery/download-matched",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ids:matchedIds})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Falha ao preparar o download.")}const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="fotos-encontradas.zip";link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent="Download iniciado."}catch(err){status.textContent=err.message}finally{button.disabled=false;}
+});
 </script></body></html>
