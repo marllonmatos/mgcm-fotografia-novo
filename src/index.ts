@@ -455,20 +455,31 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
     yield emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
   };
   const iterator = generate();
+  let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const item = await iterator.next();
-        if (item.done) controller.close();
-        else controller.enqueue(item.value);
-      } catch (error) {
-        console.error("Falha ao gerar ZIP do álbum:", error);
-        controller.error(error);
-      }
+    start(controller) {
+      // Pump the complete ZIP stream explicitly. This avoids relying on
+      // repeated pull scheduling while R2 objects are being streamed.
+      (async () => {
+        try {
+          while (!cancelled) {
+            const item = await iterator.next();
+            if (item.done) break;
+            controller.enqueue(item.value);
+          }
+          if (!cancelled) controller.close();
+        } catch (error) {
+          console.error("Falha ao gerar ZIP do álbum:", error);
+          if (!cancelled) controller.error(error);
+        }
+      })();
     },
-    async cancel() { await iterator.return(undefined); }
+    async cancel() {
+      cancelled = true;
+      await iterator.return(undefined);
+    }
   });
-  return new Response(body, { headers });
+  return new Response(body, { headers: { ...headers, "x-album-photo-count": String(photos.length) } });
 }
 
 const CLIENT_SESSION_COOKIE = "mgcm_client_session";
