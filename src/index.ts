@@ -314,6 +314,15 @@ app.post("/api/admin/albums",async c=>{
   return c.json({ok:true,album:{id,title:body.title.trim(),slug,isPublished:true}},201);
  }catch{return c.json({error:"Não foi possível criar o álbum. Tente novamente."},500)}
 });
+app.get("/api/admin/albums/:id/photos",async c=>{
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const albumId=c.req.param("id");
+ const album=await c.env.DB.prepare("SELECT id FROM mgcm_albums WHERE id=?").bind(albumId).first<{id:string}>();
+ if(!album)return c.json({error:"Álbum não encontrado."},404);
+ const rows=await c.env.DB.prepare("SELECT id,original_name,size_bytes,created_at FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+  .bind(albumId).all<{id:string;original_name:string;size_bytes:number;created_at:string}>();
+ return c.json({photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,sizeBytes:p.size_bytes,createdAt:p.created_at}))},200,{"cache-control":"no-store"});
+});
 app.post("/api/admin/albums/:id/photos",async c=>{
  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
@@ -334,6 +343,17 @@ app.post("/api/admin/albums/:id/photos",async c=>{
   await c.env.PHOTOS.delete(key).catch(()=>{});
   return c.json({error:"Falha ao armazenar esta foto. Tente enviá-la novamente."},500);
  }
+});
+app.delete("/api/admin/albums/:id/photos/:photoId",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const photo=await c.env.DB.prepare("SELECT original_key,thumbnail_key FROM mgcm_photos WHERE id=? AND album_id=?")
+  .bind(c.req.param("photoId"),c.req.param("id")).first<{original_key:string;thumbnail_key:string|null}>();
+ if(!photo)return c.notFound();
+ await c.env.PHOTOS.delete(photo.original_key);
+ if(photo.thumbnail_key)await c.env.PHOTOS.delete(photo.thumbnail_key);
+ await c.env.DB.prepare("DELETE FROM mgcm_photos WHERE id=? AND album_id=?").bind(c.req.param("photoId"),c.req.param("id")).run();
+ return c.json({ok:true});
 });
 app.delete("/api/admin/albums/:id",async c=>{
  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
