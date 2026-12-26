@@ -430,26 +430,21 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
       const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
       const stamp = zipDosDate();
       const localOffset = offset;
-      yield emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0), zipU32(0), zipU16(filename.length), zipU16(0), filename]));
-      let crc = 0xffffffff, size = 0;
-      const reader = object.body.getReader();
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (!value) continue;
-          crc = zipCrcUpdate(crc, value); size += value.length;
-          yield emit(value);
-        }
-      } finally { reader.releaseLock(); }
-      crc = (crc ^ 0xffffffff) >>> 0;
-      yield emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
+      // Read one original photo at a time so its CRC and exact size are known
+      // before writing the ZIP local header. This avoids data-descriptor
+      // compatibility problems in desktop and mobile archive utilities.
+      const data = new Uint8Array(await object.arrayBuffer());
+      const size = data.length;
+      if (size > 0xffffffff) throw new Error("Uma foto excede o limite de tamanho do ZIP.");
+      const crc = (zipCrcUpdate(0xffffffff, data) ^ 0xffffffff) >>> 0;
+      yield emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0800), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(size), zipU32(size), zipU16(filename.length), zipU16(0), filename]));
+      yield emit(data);
       entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
       if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
     }
     const centralOffset = offset;
     for (const entry of entries) {
-      yield emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
+      yield emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0800), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
     }
     const centralSize = offset - centralOffset;
     yield emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
