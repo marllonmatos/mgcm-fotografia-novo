@@ -638,3 +638,125 @@ footer span:first-child,.admin-footer-link{color:#d5b77f!important}
   .photographer-join{padding:58px 18px}
   .photographer-join .primary-button{width:100%;max-width:340px}
 }
+
+
+/* NOVA IDENTIDADE VISUAL MGCM — vermelho, preto, branco e dourado */
+:root{
+  --mgcm-red:#c8101e;
+  --mgcm-red-dark:#8f0d17;
+  --mgcm-black:#171719;
+  --mgcm-white:#fffdfb;
+  --mgcm-gold:#c5a36a;
+  --mgcm-gold-light:#e4c991;
+}
+.site-header{
+  background:rgba(23,23,25,.98)!important;
+  border-bottom:1px solid rgba(200,16,30,.75)!important;
+}
+.site-header .brand span{color:var(--mgcm-gold-light)!important}
+.site-header nav a:hover,.site-header nav a:focus-visible{color:#ff6670!important}
+.site-header nav .nav-cta{
+  border-color:var(--mgcm-red)!important;
+  background:var(--mgcm-red)!important;
+  color:#fff!important;
+}
+#inicio.hero{
+  background-color:var(--mgcm-black)!important;
+  background-image:
+    radial-gradient(ellipse at 82% 18%,rgba(200,16,30,.30),transparent 42%),
+    linear-gradient(110deg,#171719 0%,#242124 58%,#111113 100%)!important;
+}
+#inicio.hero .eyebrow{color:var(--mgcm-gold-light)!important}
+#inicio.hero h1 em{color:#ff626b!important}
+#inicio.hero .primary-button,
+.primary-button{
+  background:var(--mgcm-red)!important;
+  border-color:var(--mgcm-red)!important;
+  color:#fff!important;
+  box-shadow:0 8px 24px rgba(200,16,30,.22)!important;
+}
+#inicio.hero .primary-button:hover,.primary-button:hover{
+  background:var(--mgcm-red-dark)!important;
+  border-color:var(--mgcm-red-dark)!important;
+}
+#portfolio.section{
+  background:#f4f2ef!important;
+}
+#portfolio .section-heading .eyebrow{color:var(--mgcm-red)!important}
+#portfolio .category-card span{
+  color:var(--mgcm-gold-light)!important;
+  border-color:rgba(228,201,145,.65)!important;
+}
+#sobre.about-section{
+  background:linear-gradient(135deg,#fffdfb 0%,#eee9e5 100%)!important;
+  border-top:4px solid var(--mgcm-red);
+}
+#sobre.about-section .eyebrow{color:var(--mgcm-red)!important}
+#sobre.about-section h2{color:var(--mgcm-black)!important}
+#sobre.about-section .social-links a{
+  border-color:var(--mgcm-red)!important;
+  color:var(--mgcm-red-dark)!important;
+}
+#sobre.about-section .social-links a:hover{
+  background:var(--mgcm-red)!important;
+  border-color:var(--mgcm-red)!important;
+  color:#fff!important;
+}
+#area-cliente.client-access{
+  background:linear-gradient(135deg,#242326 0%,#171719 70%,#330d12 100%)!important;
+  border-top:1px solid rgba(200,16,30,.65)!important;
+  border-bottom:1px solid rgba(197,163,106,.5)!important;
+}
+#area-cliente .eyebrow{color:var(--mgcm-gold-light)!important}
+#area-cliente h2{color:#fff!important}
+#area-cliente .client-login-form input{
+  border-color:rgba(197,163,106,.65)!important;
+}
+#area-cliente .primary-button{
+  background:var(--mgcm-red)!important;
+  border-color:var(--mgcm-red)!important;
+}
+.page-events,.page-events main,.page-events .events-gallery{
+  background:#202124!important;
+  color:#fff!important;
+}
+.page-events .events-intro{
+  background:linear-gradient(135deg,#2b292b 0%,#421116 100%)!important;
+  border-bottom:2px solid var(--mgcm-red)!important;
+}
+.page-events .events-intro .eyebrow,
+.page-events .event-photo figcaption{color:var(--mgcm-gold-light)!important}
+.page-events .events-intro h1{color:#fff!important}
+.page-events .event-photo{
+  background:#29282a!important;
+  border-color:rgba(197,163,106,.5)!important;
+}
+.page-contact,.page-contact main{
+  background:linear-gradient(135deg,#2b1115 0%,#171719 100%)!important;
+  color:#fff!important;
+}
+.page-contact .contact-card{
+  background:#fffdfb!important;
+  border:1px solid rgba(197,163,106,.75)!important;
+}
+.page-contact .contact-card h1{color:#171719!important}
+.page-contact .back-link{color:var(--mgcm-red-dark)!important}
+.photographer-join{
+  background:linear-gradient(135deg,#171719 0%,#3b1117 65%,#171719 100%)!important;
+  border-top:1px solid var(--mgcm-red)!important;
+  border-bottom:1px solid rgba(197,163,106,.5)!important;
+}
+.photographer-join .eyebrow{color:var(--mgcm-gold-light)!important}
+.photographer-join .primary-button{
+  background:var(--mgcm-red)!important;
+  border-color:var(--mgcm-red)!important;
+}
+footer{
+  background:#111113!important;
+  border-top:1px solid rgba(200,16,30,.65)!important;
+}
+footer span:first-child,.admin-footer-link{color:var(--mgcm-gold-light)!important}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--mgcm-gold-light)!important;
+  outline-offset:3px;
+}
