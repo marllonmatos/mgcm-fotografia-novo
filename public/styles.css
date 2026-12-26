@@ -661,10 +661,8 @@ footer span:first-child,.admin-footer-link{color:#d5b77f!important}
   color:#fff!important;
 }
 #inicio.hero{
+  /* Preserve a imagem escolhida no painel administrativo; use preto apenas como reserva. */
   background-color:var(--mgcm-black)!important;
-  background-image:
-    radial-gradient(ellipse at 82% 18%,rgba(200,16,30,.30),transparent 42%),
-    linear-gradient(110deg,#171719 0%,#242124 58%,#111113 100%)!important;
 }
 #inicio.hero .eyebrow{color:var(--mgcm-gold-light)!important}
 #inicio.hero h1 em{color:#ff626b!important}
