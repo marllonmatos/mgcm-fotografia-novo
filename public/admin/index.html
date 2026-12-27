@@ -85,7 +85,7 @@ body{background:#f5f3ef!important;color:#262522!important}
 const $=s=>document.querySelector(s);
 async function api(url,options={}){const headers={...(options.headers||{})};if(!(options.body instanceof FormData))headers["content-type"]="application/json";const r=await fetch(url,{...options,headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}
 function show(which){["login","setup","dashboard"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==which))}
-async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#statPhotographers").textContent=d.applications.length;$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application"><div><strong>${esc(a.fullName||"Fotógrafo")}</strong><p>Telefone/WhatsApp: ${esc(a.phone||"Não informado")}</p><p>Equipamentos: ${esc(a.equipment||"Não informado")}</p><p>Softbox/iluminação: ${esc(a.hasSoftbox||"Não informado")} · Recebido: ${esc(a.createdAt||"")}</p></div><button class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
+async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#statPhotographers").textContent=d.applications.length;$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application photographer-application"><div class="photographer-summary"><button type="button" class="photographer-name" data-photographer-toggle="${esc(a.id)}" aria-expanded="false">${esc(a.fullName||"Fotógrafo")} <span aria-hidden="true">＋</span></button><p class="muted">Clique no nome para ver o cadastro completo</p><div class="photographer-details hidden" id="photographer-details-${esc(a.id)}"><p><strong>Nome:</strong> ${esc(a.fullName||"Não informado")}</p><p><strong>Telefone/WhatsApp:</strong> ${esc(a.phone||"Não informado")}</p><p><strong>Equipamentos:</strong></p><p class="equipment-description">${esc(a.equipment||"Não informado")}</p><p><strong>Softbox/iluminação:</strong> ${esc(a.hasSoftbox||"Não informado")}</p><p><strong>Recebido em:</strong> ${esc(a.createdAt||"Não informado")}</p></div></div><button type="button" class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
 let activeAlbumId=null;
@@ -184,7 +184,7 @@ $("#showSetup").addEventListener("click",()=>show("setup"));
 $("#loginForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:f.get("email"),password:f.get("password")})});show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu();loadEvents()}catch(err){$("#loginMsg").textContent=err.message}});
 $("#setupForm").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/admin/bootstrap",{method:"POST",body:JSON.stringify({setupSecret:f.get("setupSecret"),email:f.get("email"),password:f.get("password")})});$("#setupMsg").textContent=d.message;$("#setupForm").reset()}catch(err){$("#setupMsg").textContent=err.message}});
 $("#logout").addEventListener("click",async()=>{await api("/api/admin/logout",{method:"POST"});show("login")});
-$("#applications").addEventListener("click",async e=>{const id=e.target?.dataset?.delete;if(!id||!confirm("Excluir este cadastro permanentemente?"))return;try{await api("/api/admin/photographer-applications/"+encodeURIComponent(id),{method:"DELETE"});refresh()}catch(err){alert(err.message)}});
+$("#applications").addEventListener("click",async e=>{const toggle=e.target?.closest("[data-photographer-toggle]");if(toggle){const id=toggle.dataset.photographerToggle;const details=$("#photographer-details-"+CSS.escape(id));if(details){const opening=details.classList.contains("hidden");details.classList.toggle("hidden",!opening);toggle.setAttribute("aria-expanded",String(opening));const mark=toggle.querySelector("span");if(mark)mark.textContent=opening?"－":"＋";}return;}const id=e.target?.closest("[data-delete]")?.dataset.delete;if(!id||!confirm("Excluir este cadastro permanentemente?"))return;try{await api("/api/admin/photographer-applications/"+encodeURIComponent(id),{method:"DELETE"});refresh()}catch(err){alert(err.message)}});
 (async()=>{try{await api("/api/admin/me");show("dashboard");refresh();loadSiteSettings();loadAlbums();loadMenu();loadEvents()}catch{show("login");const r=await fetch("/api/admin/me");if(r.status===401){/* login is the normal state; setup is available via direct link */}}})();
 </script>
 <style id="mgcm-mobile-admin">
@@ -226,3 +226,14 @@ $("#applications").addEventListener("click",async e=>{const id=e.target?.dataset
 }
 </style>
 </body></html>
+<style id="mgcm-photographer-details">
+.photographer-application{align-items:start}
+.photographer-summary{min-width:0}
+.photographer-name{display:inline-flex;align-items:center;gap:10px;padding:0;background:transparent;border:0;color:#8f4f3b;font:700 18px/1.4 inherit;text-align:left;cursor:pointer}
+.photographer-name:hover{text-decoration:underline}
+.photographer-name span{font-size:16px;color:#a95f46}
+.photographer-details{margin-top:14px;padding:16px 18px;background:#f7f4f0;border:1px solid #dedad3;border-radius:5px}
+.photographer-details p{margin:7px 0;color:#514c46;overflow-wrap:anywhere}
+.photographer-details strong{color:#292522}
+.photographer-details .equipment-description{white-space:pre-wrap;padding:10px 12px;background:#fff;border-left:3px solid #b66d52}
+</style>
