@@ -768,3 +768,56 @@ footer{align-items:center;flex-wrap:wrap}
 .admin-side .side-brand{height:88px;max-width:150px;margin:0 auto 5px}
 .admin-side .side-brand img{width:100%;height:100%;object-fit:contain;object-position:left center}
 @media(max-width:760px){.brand-logo{height:54px;max-width:165px}.footer-logo{height:58px}}
+
+
+/* Correção de visibilidade da logomarca em telas desktop */
+@media(min-width:761px){
+  .site-header{
+    display:flex!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    gap:28px!important;
+  }
+  .site-header > a.brand-logo{
+    display:flex!important;
+    visibility:visible!important;
+    opacity:1!important;
+    flex:0 0 170px!important;
+    width:170px!important;
+    min-width:170px!important;
+    height:64px!important;
+    max-width:170px!important;
+    overflow:visible!important;
+  }
+  .site-header > a.brand-logo img{
+    display:block!important;
+    visibility:visible!important;
+    opacity:1!important;
+    width:100%!important;
+    height:100%!important;
+    max-width:none!important;
+    object-fit:contain!important;
+    object-position:left center!important;
+  }
+  .site-header nav{flex:1 1 auto;min-width:0}
+  footer > a.footer-logo{
+    display:flex!important;
+    visibility:visible!important;
+    opacity:1!important;
+    flex:0 0 160px!important;
+    width:160px!important;
+    min-width:160px!important;
+    height:70px!important;
+    max-width:160px!important;
+  }
+  footer > a.footer-logo img{
+    display:block!important;
+    visibility:visible!important;
+    opacity:1!important;
+    width:100%!important;
+    height:100%!important;
+    max-width:none!important;
+    object-fit:contain!important;
+    object-position:left center!important;
+  }
+}
