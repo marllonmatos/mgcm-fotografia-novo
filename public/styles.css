@@ -851,3 +851,17 @@ footer{align-items:center;flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){
   .social-rail-link,.social-rail-label{transition:none}
 }
+
+
+/* Cabeçalho desktop: navegação alinhada à direita */
+@media(min-width:761px){
+  .site-header{justify-content:space-between!important}
+  .site-header nav{
+    flex:1 1 auto!important;
+    display:flex!important;
+    justify-content:flex-end!important;
+    align-items:center!important;
+    margin-left:auto!important;
+    width:auto!important;
+  }
+}
