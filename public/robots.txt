@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /galeria.html
+Disallow: /cadastro-fotografo.html
+
+Sitemap: https://mgcm-fotografia-novo.marllonmatosoficial.workers.dev/sitemap.xml
