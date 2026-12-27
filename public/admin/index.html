@@ -76,7 +76,7 @@ body{background:#f5f3ef!important;color:#262522!important}
  <h3>Álbuns cadastrados</h3><div id="albumList">Carregando álbuns...</div>
 </section>
 <section class="card" id="eventsCard"><h2>Galeria pública de eventos</h2><p>Publique fotos para visitantes visualizarem na página Eventos. Essas imagens não terão botão de download.</p><form id="eventForm" class="form"><label>Nome do evento<input name="title" required maxlength="160" placeholder="Ex.: Aniversário da Maria"></label><label>Legenda (opcional)<input name="description" maxlength="500" placeholder="Uma breve descrição"></label><label>Foto do evento<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label><button class="btn">Publicar foto na galeria</button><p id="eventMsg" class="muted" role="status"></p></form><h3>Fotos publicadas</h3><div id="eventList">Carregando...</div></section>
-<section class="card" id="photographers"><h2>Cadastros de fotógrafos</h2><p>Informações pessoais exibidas somente nesta área autenticada.</p><div id="applications">Carregando...</div></section>
+<section class="card" id="photographers"><h2>Cadastros de fotógrafos</h2><p>Lista privada de fotógrafos, contatos e equipamentos disponíveis para a equipe MGCM.</p><div id="applications">Carregando...</div></section>
 </div>
 </div>
 </section>
@@ -85,7 +85,7 @@ body{background:#f5f3ef!important;color:#262522!important}
 const $=s=>document.querySelector(s);
 async function api(url,options={}){const headers={...(options.headers||{})};if(!(options.body instanceof FormData))headers["content-type"]="application/json";const r=await fetch(url,{...options,headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}
 function show(which){["login","setup","dashboard"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==which))}
-async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#statPhotographers").textContent=d.applications.length;$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application"><div><strong>${esc(a.fullName||"Cadastro")}</strong><p>${esc(a.address||"")}</p><p>CPF: ${esc(a.cpf||"")} · Pix: ${esc(a.pixKey||"")}</p><p>Equipamentos: ${esc(Array.isArray(a.equipment)?a.equipment.join(", "):(a.equipment||""))}</p><p>Softbox: ${esc(a.hasSoftbox||"")} · Recebido: ${esc(a.createdAt||"")}</p></div><button class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
+async function refresh(){try{const d=await api("/api/admin/photographer-applications");$("#statPhotographers").textContent=d.applications.length;$("#applications").innerHTML=d.applications.length?d.applications.map(a=>`<article class="application"><div><strong>${esc(a.fullName||"Fotógrafo")}</strong><p>Telefone/WhatsApp: ${esc(a.phone||"Não informado")}</p><p>Equipamentos: ${esc(a.equipment||"Não informado")}</p><p>Softbox/iluminação: ${esc(a.hasSoftbox||"Não informado")} · Recebido: ${esc(a.createdAt||"")}</p></div><button class="btn danger" data-delete="${esc(a.id)}">Excluir</button></article>`).join(""):"Nenhum cadastro recebido ainda."}catch(e){$("#applications").textContent=e.message}}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
 let activeAlbumId=null;
