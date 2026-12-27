@@ -1098,3 +1098,64 @@ footer{align-items:center;flex-wrap:wrap}
   .page-events .event-photo img{aspect-ratio:4/3}
   .page-events .event-photo figcaption{padding:13px 15px 15px!important}
 }
+
+
+/* LOGO NO CABEÇALHO — reservar espaço próprio e impedir sobreposição com o menu */
+@media(min-width:761px){
+  .site-header{
+    display:grid!important;
+    grid-template-columns:minmax(245px,310px) minmax(0,1fr)!important;
+    align-items:center!important;
+    column-gap:28px!important;
+    overflow:visible!important;
+  }
+  .site-header>a.brand-logo{
+    position:relative!important;z-index:2!important;
+    display:flex!important;flex-direction:row!important;
+    align-items:center!important;justify-content:flex-start!important;
+    width:100%!important;min-width:0!important;max-width:310px!important;
+    height:82px!important;min-height:82px!important;
+    flex:none!important;gap:12px!important;
+    overflow:visible!important;
+  }
+  .site-header>a.brand-logo>img{
+    position:relative!important;z-index:2!important;
+    display:block!important;flex:0 0 142px!important;
+    width:142px!important;min-width:142px!important;
+    height:78px!important;max-width:142px!important;max-height:78px!important;
+    object-fit:contain!important;object-position:left center!important;
+    visibility:visible!important;opacity:1!important;
+  }
+  .site-header>a.brand-logo>.brand-wordmark{
+    position:relative!important;z-index:2!important;
+    display:flex!important;flex:0 0 auto!important;
+    flex-direction:column!important;align-items:flex-start!important;
+    justify-content:center!important;margin:0!important;
+    font-size:19px!important;line-height:1!important;
+  }
+  .site-header>a.brand-logo>.brand-wordmark small{
+    display:block!important;margin-top:5px!important;
+    font-size:8px!important;line-height:1.2!important;
+  }
+  .site-header>nav{
+    position:relative!important;z-index:1!important;
+    display:flex!important;min-width:0!important;width:100%!important;
+    justify-content:flex-end!important;align-items:center!important;
+    flex-wrap:wrap!important;gap:clamp(10px,1.5vw,24px)!important;
+    margin:0!important;
+  }
+}
+@media(max-width:760px){
+  .site-header>a.brand-logo{
+    position:relative!important;z-index:2!important;
+    display:flex!important;align-items:center!important;
+    justify-content:center!important;gap:9px!important;
+    width:auto!important;max-width:100%!important;height:58px!important;
+    overflow:visible!important;
+  }
+  .site-header>a.brand-logo>img{
+    display:block!important;position:relative!important;z-index:2!important;
+    width:92px!important;height:54px!important;max-width:92px!important;
+    max-height:54px!important;object-fit:contain!important;
+  }
+}
