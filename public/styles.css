@@ -1036,3 +1036,65 @@ footer{align-items:center;flex-wrap:wrap}
     visibility:visible!important;opacity:1!important;
   }
 }
+
+
+/* EVENTOS — estrutura da galeria, espaçamento e responsividade */
+.page-events main{min-height:70vh}
+.page-events .events-intro{
+  width:100%;margin:0;padding:clamp(54px,7vw,88px) 22px 48px!important;
+  text-align:center;
+}
+.page-events .events-intro .eyebrow{margin:0 0 14px}
+.page-events .events-intro h1{
+  margin:0 auto 16px!important;
+  font:400 clamp(38px,5.5vw,62px)/1.08 Georgia,serif!important;
+  letter-spacing:-.035em;
+}
+.page-events .events-intro p:last-child{
+  max-width:650px;margin:0 auto!important;
+  font-size:15px;line-height:1.8;
+}
+.page-events .events-gallery{
+  width:min(100% - 48px,1280px);margin:0 auto;
+  padding:44px 0 88px!important;
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  align-items:start;gap:24px!important;
+}
+.page-events .event-photo{
+  display:flex;flex-direction:column;min-width:0;margin:0!important;
+  overflow:hidden;border-radius:5px;
+  transition:transform .25s ease,box-shadow .25s ease;
+}
+.page-events .event-photo:hover{transform:translateY(-4px)}
+.page-events .event-photo img{
+  display:block;width:100%;height:auto;aspect-ratio:4/3;
+  object-fit:cover;user-select:none;-webkit-user-drag:none;
+}
+.page-events .event-photo figcaption{
+  padding:16px 18px 18px!important;
+  font:600 15px/1.45 Inter,ui-sans-serif,system-ui,sans-serif;
+  overflow-wrap:anywhere;
+}
+.page-events .event-photo figcaption div{
+  color:#d4cec5!important;font-size:12px!important;line-height:1.6;
+}
+.page-events .empty-events{
+  grid-column:1/-1;margin:0 auto;padding:38px 24px;
+  max-width:700px;text-align:center;
+  color:#e8dfd1;font-size:15px;line-height:1.7;
+  border:1px solid rgba(197,163,106,.35);border-radius:4px;
+  background:rgba(255,255,255,.035);
+}
+@media(max-width:900px){
+  .page-events .events-gallery{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:18px!important}
+}
+@media(max-width:560px){
+  .page-events .events-intro{padding:44px 20px 32px!important}
+  .page-events .events-gallery{
+    width:calc(100% - 30px);padding:28px 0 58px!important;
+    grid-template-columns:1fr!important;gap:16px!important;
+  }
+  .page-events .event-photo img{aspect-ratio:4/3}
+  .page-events .event-photo figcaption{padding:13px 15px 15px!important}
+}
