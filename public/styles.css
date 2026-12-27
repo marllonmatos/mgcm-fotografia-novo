@@ -821,3 +821,33 @@ footer{align-items:center;flex-wrap:wrap}
     object-position:left center!important;
   }
 }
+
+
+/* Barra lateral expansível de WhatsApp e Instagram */
+.mgcm-social-rail{
+  position:fixed;right:0;top:50%;transform:translateY(-50%);
+  z-index:1000;display:flex;flex-direction:column;gap:8px;
+}
+.social-rail-link{
+  display:flex;align-items:center;gap:12px;width:54px;height:56px;
+  padding:0 15px;border-radius:12px 0 0 12px;overflow:hidden;
+  color:#fff;text-decoration:none;box-shadow:0 5px 22px #0005;
+  transition:width .25s ease,filter .2s ease,transform .2s ease;
+  white-space:nowrap;
+}
+.social-rail-link:hover,.social-rail-link:focus-visible{
+  width:158px;filter:brightness(1.12);outline:2px solid var(--gold,#e0ac32);outline-offset:2px;
+}
+.social-rail-whatsapp{background:#168b55}
+.social-rail-instagram{background:linear-gradient(135deg,#7b2c91,#d23c70,#e69b35)}
+.social-rail-icon{display:grid;place-items:center;flex:0 0 24px;width:24px;font-size:29px;line-height:1}
+.social-rail-label{font-size:14px;font-weight:700;opacity:0;transition:opacity .18s ease}
+.social-rail-link:hover .social-rail-label,.social-rail-link:focus-visible .social-rail-label{opacity:1}
+@media(max-width:760px){
+  .mgcm-social-rail{right:0;top:auto;bottom:22%;transform:none;gap:7px}
+  .social-rail-link{width:48px;height:50px;padding:0 12px}
+  .social-rail-link:hover,.social-rail-link:focus-visible{width:145px}
+}
+@media(prefers-reduced-motion:reduce){
+  .social-rail-link,.social-rail-label{transition:none}
+}
