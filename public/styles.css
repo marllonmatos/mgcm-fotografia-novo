@@ -1159,3 +1159,15 @@ footer{align-items:center;flex-wrap:wrap}
     max-height:54px!important;object-fit:contain!important;
   }
 }
+
+
+/* Desktop: usar somente o nome da marca, sem a imagem do logotipo */
+@media(min-width:761px){
+  .site-header{grid-template-columns:minmax(180px,230px) minmax(0,1fr)!important;column-gap:20px!important}
+  .site-header>a.brand-logo,
+  footer>a.footer-logo{min-width:0!important;width:auto!important;max-width:none!important;flex:0 0 auto!important;gap:0!important}
+  .site-header>a.brand-logo>img,
+  footer>a.footer-logo>img{display:none!important;width:0!important;height:0!important;max-width:0!important;max-height:0!important}
+  .site-header>a.brand-logo>.brand-wordmark,
+  footer>a.footer-logo>.footer-wordmark{display:flex!important;font-size:22px!important;line-height:1!important}
+}
