@@ -181,6 +181,26 @@ app.get("/api/admin/photographer-applications", async (c) => {
   return c.json({ applications: results }, 200, { "cache-control": "no-store" });
 });
 
+app.put("/api/admin/photographer-applications/:id", async (c) => {
+  if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
+  const admin = await currentAdmin(c);
+  if (!admin) return c.json({ error: "Acesso não autorizado." }, 401);
+  if (!c.env.PII_ENCRYPTION_KEY) return c.json({ error: "Chave de proteção não configurada." }, 503);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const equipment = typeof body.equipment === "string" ? body.equipment.trim() : "";
+  if (!validText(body.fullName, 3, 160) || !validText(body.phone, 8, 30) || !validText(equipment, 3, 2000) || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
+    return c.json({ error: "Confira nome, telefone, equipamentos e iluminação." }, 400);
+  }
+  const id = c.req.param("id");
+  const existing = await c.env.DB.prepare("SELECT id FROM mgcm_photographer_applications WHERE id=?").bind(id).first<{ id: string }>();
+  if (!existing) return c.json({ error: "Cadastro não encontrado." }, 404);
+  const encrypted = await encryptPayload(c.env.PII_ENCRYPTION_KEY, {
+    fullName: String(body.fullName).trim(), phone: String(body.phone).trim(), equipment, hasSoftbox: String(body.hasSoftbox)
+  });
+  await c.env.DB.prepare("UPDATE mgcm_photographer_applications SET encrypted_payload=?,encryption_key_version=? WHERE id=?").bind(encrypted, "v1", id).run();
+  return c.json({ ok: true, message: "Cadastro atualizado com sucesso." });
+});
+
 app.delete("/api/admin/photographer-applications/:id", async (c) => {
   if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
   const admin = await currentAdmin(c);
