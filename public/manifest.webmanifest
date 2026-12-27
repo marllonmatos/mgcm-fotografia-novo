@@ -1,0 +1,23 @@
+{
+  "id": "/admin/",
+  "name": "MGCM Fotografia – Gestão",
+  "short_name": "MGCM Gestão",
+  "description": "Aplicativo administrativo da MGCM Fotografia.",
+  "lang": "pt-BR",
+  "start_url": "/admin/?origem=aplicativo",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f5f3ef",
+  "theme_color": "#17130d",
+  "categories": ["business", "photography"],
+  "icons": [
+    {
+      "src": "/icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
