@@ -145,23 +145,17 @@ app.get("/api/public-config", (c) => c.json({ turnstileSiteKey: c.env.TURNSTILE_
 
 app.post("/api/photographer-applications", async (c) => {
   if (!sameOrigin(c.req.raw)) return c.json({ error: "Origem não autorizada." }, 403);
-  if (!c.env.PII_ENCRYPTION_KEY || !c.env.TURNSTILE_SECRET_KEY || !c.env.TURNSTILE_SITE_KEY) return c.json({ error: "Cadastro temporariamente indisponível." }, 503);
+  if (!c.env.PII_ENCRYPTION_KEY) return c.json({ error: "Cadastro temporariamente indisponível." }, 503);
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
-  if (body.website || !validText(body.turnstileToken, 10, 5000)) return c.json({ error: "Validação de segurança necessária." }, 400);
-  const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET_KEY, response: body.turnstileToken, remoteip: c.req.header("CF-Connecting-IP") ?? "" })
-  }).then((r) => r.json<{ success: boolean }>()).catch(() => ({ success: false }));
-  if (!verification.success) return c.json({ error: "Não foi possível validar a segurança. Tente novamente." }, 400);
+  if (body.website) return c.json({ error: "Não foi possível receber o cadastro." }, 400);
   const equipment = Array.isArray(body.equipment)
     ? body.equipment.filter((v): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= 120).slice(0, 30).join(", ")
     : typeof body.equipment === "string" ? body.equipment.trim() : "";
-  if (!validText(body.fullName, 3, 160) || !validText(body.address, 8, 400) || !validText(body.cpf, 11, 18) || !validText(body.pixKey, 3, 160) || !validText(equipment, 3, 2000) || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
-    return c.json({ error: "Confira os campos obrigatórios e tente novamente." }, 400);
+  if (!validText(body.fullName, 3, 160) || !validText(body.phone, 8, 30) || !validText(equipment, 3, 2000) || !["Sim", "Não"].includes(String(body.hasSoftbox))) {
+    return c.json({ error: "Informe seu nome, telefone e equipamentos para continuar." }, 400);
   }
   const id = crypto.randomUUID();
-  const payload = { fullName: body.fullName.trim(), address: body.address.trim(), cpf: body.cpf.trim(), pixKey: body.pixKey.trim(), equipment, hasSoftbox: body.hasSoftbox };
+  const payload = { fullName: body.fullName.trim(), phone: body.phone.trim(), equipment, hasSoftbox: body.hasSoftbox };
   try {
     const encrypted = await encryptPayload(c.env.PII_ENCRYPTION_KEY, payload);
     await c.env.DB.prepare("INSERT INTO mgcm_photographer_applications (id,encrypted_payload,encryption_key_version) VALUES (?,?,?)").bind(id, encrypted, "v1").run();
