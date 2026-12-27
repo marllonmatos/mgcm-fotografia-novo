@@ -55,35 +55,25 @@ body{
 <p>Preencha seus dados para análise. As informações são privadas e ficam disponíveis somente ao responsável pelo site, em ambiente administrativo protegido.</p>
 <form id="application" autocomplete="on">
 <div class="field"><label for="fullName">Nome completo *</label><input id="fullName" name="fullName" autocomplete="name" required maxlength="160"></div>
-<div class="field"><label for="address">Endereço completo *</label><textarea id="address" name="address" autocomplete="street-address" required maxlength="400"></textarea></div>
-<div class="field"><label for="cpf">CPF *</label><input id="cpf" name="cpf" inputmode="numeric" autocomplete="off" required maxlength="18" placeholder="000.000.000-00"></div>
-<div class="field"><label for="pixKey">Chave Pix *</label><input id="pixKey" name="pixKey" required maxlength="160"></div>
-<div class="field"><label for="equipment">Descreva os equipamentos que você possui *</label><textarea id="equipment" name="equipment" required maxlength="2000" placeholder="Ex.: câmera Canon R6, lente 24-70mm, lente 50mm, flash Godox, dois tripés, softbox..."></textarea><span class="consent">Escreva livremente os modelos e acessórios que utiliza. Quanto mais detalhes, melhor.</span></div>
-<div class="field"><span class="group-label">Possui softbox? *</span><div class="choice"><label><input type="radio" name="hasSoftbox" value="Sim" required> Sim</label><label><input type="radio" name="hasSoftbox" value="Não" required> Não</label></div></div>
-<div class="field"><label class="consent"><input type="checkbox" id="consent" required> Autorizo o uso dos dados informados exclusivamente para contato e avaliação do cadastro de fotógrafo. Estou ciente de que esses dados serão tratados de forma privada.</label></div>
-<div class="field"><label class="consent">Verificação de segurança</label><div class="turnstile" id="turnstile"></div></div>
+<div class="field"><label for="phone">Telefone ou WhatsApp *</label><input id="phone" name="phone" type="tel" autocomplete="tel" required maxlength="30" placeholder="(31) 99999-9999"></div>
+<div class="field"><label for="equipment">Quais equipamentos você possui? *</label><textarea id="equipment" name="equipment" required maxlength="2000" placeholder="Ex.: câmera, lentes, flash, tripé, rebatedor e outros acessórios..."></textarea><span class="consent">Descreva livremente os equipamentos e acessórios que utiliza.</span></div>
+<div class="field"><span class="group-label">Possui softbox ou iluminação? *</span><div class="choice"><label><input type="radio" name="hasSoftbox" value="Sim" required> Sim</label><label><input type="radio" name="hasSoftbox" value="Não" required> Não</label></div></div>
+<div class="field"><label class="consent"><input type="checkbox" id="consent" required> Autorizo o uso dessas informações somente para contato e organização da equipe de fotógrafos da MGCM.</label></div>
 <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
-<button class="submit" id="submit" type="submit" disabled>Enviar cadastro</button>
+<button class="submit" id="submit" type="submit">Enviar cadastro</button>
 <p class="message" id="message" role="status" aria-live="polite"></p>
 </form>
 </main>
 <script>
-let turnstileToken="";
 const form=document.getElementById("application");
 const submit=document.getElementById("submit");
 const message=document.getElementById("message");
-(async()=>{
- const config=await fetch("/api/public-config").then(r=>r.json()).catch(()=>({}));
- if(!config.turnstileSiteKey){message.textContent="O cadastro ainda está sendo configurado. Tente novamente mais tarde.";return;}
- window.onTurnstileReady=()=>window.turnstile.render("#turnstile",{sitekey:config.turnstileSiteKey,callback:(token)=>{turnstileToken=token;submit.disabled=false;},"expired-callback":()=>{turnstileToken="";submit.disabled=true;}});
- const script=document.createElement("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileReady";script.async=true;script.defer=true;document.head.appendChild(script);
-})();
 form.addEventListener("submit",async(e)=>{
- e.preventDefault();if(!form.reportValidity()||!turnstileToken)return;
- submit.disabled=true;message.textContent="Enviando...";
+ e.preventDefault();if(!form.reportValidity())return;
+ submit.disabled=true;message.textContent="Enviando cadastro...";
  const data=new FormData(form);
- const payload={fullName:data.get("fullName"),address:data.get("address"),cpf:data.get("cpf"),pixKey:data.get("pixKey"),equipment:data.get("equipment"),hasSoftbox:data.get("hasSoftbox"),website:data.get("website"),turnstileToken};
- try{const response=await fetch("/api/photographer-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível enviar.");form.reset();turnstileToken="";message.textContent="Cadastro recebido com sucesso. Obrigado!";if(window.turnstile)window.turnstile.reset();}catch(err){message.textContent=err.message;submit.disabled=false;}
+ const payload={fullName:data.get("fullName"),phone:data.get("phone"),equipment:data.get("equipment"),hasSoftbox:data.get("hasSoftbox"),website:data.get("website")};
+ try{const response=await fetch("/api/photographer-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Não foi possível enviar.");form.reset();message.textContent="Cadastro recebido com sucesso. Obrigado!";}catch(err){message.textContent=err.message;}finally{submit.disabled=false;}
 });
 </script>
 </body></html>
