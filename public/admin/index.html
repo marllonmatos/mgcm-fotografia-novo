@@ -45,7 +45,7 @@ body{background:#f5f3ef!important;color:#262522!important}
 <section id="dashboard" class="hidden">
 <div class="top"><div><p class="eyebrow">CENTRAL DE CONTROLE</p><h1 id="adminViewTitle">Visão geral</h1><p>Gerencie seu site, seus álbuns e sua equipe em um só lugar.</p></div><div class="admin-top-actions"><button type="button" id="pwaInstall" class="btn pwa-install">Instalar aplicativo</button><button id="logout" class="btn">Sair</button></div></div>
 <div class="admin-layout">
-<aside class="admin-side"><div class="side-brand"><img src="/images/mgcm-logo.webp" alt="MGCM Fotografia"></div><p class="muted">Painel administrativo</p><nav aria-label="Seções do painel"><button type="button" data-admin-nav="overview" aria-current="page">⌂ &nbsp; Início</button><button type="button" data-admin-nav="albums">▣ &nbsp; Álbuns</button><button type="button" data-admin-nav="site">✧ &nbsp; Página inicial</button><button type="button" data-admin-nav="menu">☷ &nbsp; Menu do site</button><button type="button" data-admin-nav="events">▧ &nbsp; Eventos</button><button type="button" data-admin-nav="photographers">◎ &nbsp; Fotógrafos</button></nav></aside>
+<aside class="admin-side"><div class="side-brand"><img src="/images/mgcm-logo.webp" alt="MGCM Fotografia"></div><p class="muted">Painel administrativo</p><nav aria-label="Seções do painel"><button type="button" data-admin-nav="overview" aria-current="page">⌂ &nbsp; Início</button><button type="button" data-admin-nav="albums">▣ &nbsp; Álbuns</button><button type="button" data-admin-nav="site">✧ &nbsp; Página inicial</button><button type="button" data-admin-nav="menu">☷ &nbsp; Menu do site</button><button type="button" data-admin-nav="events">▧ &nbsp; Eventos</button><button type="button" data-admin-nav="photographers">◎ &nbsp; Fotógrafos</button><button type="button" data-admin-nav="ai-lab">✧ &nbsp; Laboratório de IA</button></nav></aside>
 <div class="admin-content">
 <div id="overview" class="stats" data-admin-view="overview"><div class="stat"><span>Álbuns cadastrados</span><strong id="statAlbums">—</strong></div><div class="stat"><span>Fotos nos álbuns</span><strong id="statPhotos">—</strong></div><div class="stat"><span>Cadastros de fotógrafos</span><strong id="statPhotographers">—</strong></div></div>
 <section class="card hidden" id="menuSettings" data-admin-view="menu"><div class="section-title"><h2>Menu da página inicial</h2><span class="muted">NAVEGAÇÃO DO SITE</span></div><p>Edite os nomes, endereços, ordem e visibilidade dos links que aparecem no topo da página inicial.</p><div id="menuEditor" class="menu-editor"></div><div class="menu-actions"><button type="button" class="btn" id="addMenuItem">Adicionar item</button><button type="button" class="btn" id="saveMenu">Salvar menu</button></div><p id="menuMsg" class="muted" role="status"></p></section>
@@ -80,6 +80,25 @@ body{background:#f5f3ef!important;color:#262522!important}
  <h3>Álbuns cadastrados</h3><div id="albumList">Carregando álbuns...</div>
 </section>
 <section class="card hidden" id="eventsCard" data-admin-view="events"><h2>Galeria pública de eventos</h2><p>Publique fotos para visitantes visualizarem na página Eventos. Essas imagens não terão botão de download.</p><form id="eventForm" class="form"><label>Nome do evento<input name="title" required maxlength="160" placeholder="Ex.: Aniversário da Maria"></label><label>Legenda (opcional)<input name="description" maxlength="500" placeholder="Uma breve descrição"></label><label>Foto do evento<input name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label><button class="btn">Publicar foto na galeria</button><p id="eventMsg" class="muted" role="status"></p></form><h3>Fotos publicadas</h3><div id="eventList">Carregando...</div></section>
+<section class="card hidden" id="aiLabCard" data-admin-view="ai-lab">
+ <div class="section-title"><h2>Laboratório de IA MGCM</h2><span class="muted">AMBIENTE DE TESTES</span></div>
+ <p>Analise cópias locais de fotografias para medir a detecção de rostos. Os arquivos não são enviados ao servidor, não entram nos álbuns e os resultados não são salvos.</p>
+ <div class="edit-item" style="margin:16px 0">
+  <strong>Selecionar fotografias para teste</strong>
+  <input id="aiLabFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+  <small>Comece com 5 a 20 imagens variadas. Não selecione fotos de clientes sem autorização para este teste.</small>
+  <button type="button" class="btn" id="aiLabRun">Analisar fotografias</button>
+  <button type="button" class="btn danger" id="aiLabClear">Limpar resultados</button>
+ </div>
+ <p id="aiLabStatus" class="muted" role="status" aria-live="polite">Aguardando fotografias. Nenhuma imagem foi enviada.</p>
+ <div class="stats" id="aiLabStats" hidden>
+  <div class="stat"><span>Imagens analisadas</span><strong id="aiLabImageCount">0</strong></div>
+  <div class="stat"><span>Rostos detectados</span><strong id="aiLabFaceCount">0</strong></div>
+  <div class="stat"><span>Tempo total</span><strong id="aiLabElapsed">0s</strong></div>
+ </div>
+ <div id="aiLabResults" aria-live="polite"></div>
+ <p class="muted">A detecção é experimental: rostos pequenos, de perfil, encobertos ou desfocados podem não ser encontrados. Este laboratório não identifica nomes nem confirma a identidade de ninguém.</p>
+</section>
 <section class="card hidden" id="photographers" data-admin-view="photographers"><h2>Cadastros de fotógrafos</h2><p>Lista privada de fotógrafos, contatos e equipamentos disponíveis para a equipe MGCM.</p><label class="photographer-search" for="photographerSearch"><span aria-hidden="true">⌕</span><input id="photographerSearch" type="search" placeholder="Pesquisar fotógrafo pelo nome..." autocomplete="off"><button type="button" id="clearPhotographerSearch" aria-label="Limpar pesquisa" title="Limpar pesquisa">×</button></label><p id="photographerSearchCount" class="muted" aria-live="polite"></p><div id="applications">Carregando...</div></section>
 </div>
 </div>
@@ -87,7 +106,7 @@ body{background:#f5f3ef!important;color:#262522!important}
 </main>
 <script>
 const $=s=>document.querySelector(s);
-const adminViewTitles={overview:"Início",albums:"Álbuns dos clientes",site:"Página inicial",menu:"Menu do site",events:"Galeria de eventos",photographers:"Cadastros de fotógrafos"};
+const adminViewTitles={overview:"Início",albums:"Álbuns dos clientes",site:"Página inicial",menu:"Menu do site",events:"Galeria de eventos",photographers:"Cadastros de fotógrafos", "ai-lab":"Laboratório de IA MGCM"};
 function openAdminView(view){document.querySelectorAll("[data-admin-view]").forEach(el=>el.classList.toggle("hidden",el.dataset.adminView!==view));document.querySelectorAll("[data-admin-nav]").forEach(btn=>{if(btn.dataset.adminNav===view)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current")});const title=$("#adminViewTitle");if(title)title.textContent=adminViewTitles[view]||"Painel administrativo";}
 document.querySelector(".admin-side nav").addEventListener("click",e=>{const btn=e.target.closest("[data-admin-nav]");if(!btn)return;const view=btn.dataset.adminNav;openAdminView(view);if(view==="photographers")refresh();if(view==="albums")loadAlbums();if(view==="events")loadEvents();if(view==="menu")loadMenu();if(view==="site")loadSiteSettings();});
 async function api(url,options={}){const headers={...(options.headers||{})};if(!(options.body instanceof FormData))headers["content-type"]="application/json";const r=await fetch(url,{...options,headers});const d=await r.json();if(!r.ok)throw new Error(d.error||"Falha na solicitação.");return d}
@@ -277,7 +296,7 @@ $("#applications").addEventListener("submit",async e=>{const form=e.target?.clos
     alert("No navegador, abra o menu de opções e procure “Instalar aplicativo” ou “Adicionar à tela inicial”.");
   });
 })();
-</script></body></html>
+</script><script src="/admin/ai-lab.js" defer></script></body></html>
 <style id="mgcm-photographer-details">
 .photographer-application{align-items:start}
 .photographer-summary{min-width:0}
