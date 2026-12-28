@@ -1225,7 +1225,7 @@ footer{align-items:center;flex-wrap:wrap}
   transition:transform .45s cubic-bezier(.2,.7,.2,1),border-color .35s,box-shadow .35s!important;
 }
 #portfolio .category-card:before{
-  content:"";position:absolute!important;z-index:-1!important;inset:0!important;
+  content:"";position:absolute!important;z-index:0!important;inset:0!important;
   background:linear-gradient(180deg,rgba(10,10,10,.12) 0%,rgba(10,10,10,.08) 35%,rgba(8,8,8,.86) 100%)!important;
   transition:background .35s!important;
 }
