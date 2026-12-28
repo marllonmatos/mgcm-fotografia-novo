@@ -86,18 +86,37 @@ function smallImage(img,maxSide=320){
  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round((img.naturalWidth||img.width)*scale));canvas.height=Math.max(1,Math.round((img.naturalHeight||img.height)*scale));
  const context=canvas.getContext("2d",{alpha:false});context.drawImage(img,0,0,canvas.width,canvas.height);return canvas;
 }
+function faceBoxIoU(a,b){
+ const x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y),x2=Math.min(a.x+a.width,b.x+b.width),y2=Math.min(a.y+a.height,b.y+b.height);
+ const intersection=Math.max(0,x2-x1)*Math.max(0,y2-y1),union=a.width*a.height+b.width*b.height-intersection;
+ return union>0?intersection/union:0;
+}
+function filterFaceDetections(items,width,height,minScore=.48){
+ const valid=items.filter(item=>{
+  const box=item.detection.box,ratio=box.width/box.height,area=box.width*box.height/(width*height);
+  return item.detection.score>=minScore&&box.width>=24&&box.height>=24&&ratio>=.62&&ratio<=1.55&&area>=.00025;
+ }).sort((a,b)=>b.detection.score-a.detection.score);
+ const kept=[];
+ for(const item of valid){
+  if(!kept.some(existing=>faceBoxIoU(existing.detection.box,item.detection.box)>.38))kept.push(item);
+ }
+ return kept;
+}
 async function descriptors(img,maxSide=320){
  const reduced=smallImage(img,maxSide);
- let results=await faceapi.detectAllFaces(reduced,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.18})).withFaceLandmarks(true).withFaceDescriptors();
- // Segunda tentativa amplia a imagem e reduz o limite para rostos menores.
+ let results=await faceapi.detectAllFaces(reduced,new faceapi.TinyFaceDetectorOptions({inputSize:608,scoreThreshold:.18})).withFaceLandmarks(true).withFaceDescriptors();
+ results=filterFaceDetections(results,reduced.width,reduced.height,.48);
+ // Segunda tentativa em resolução maior preserva a chance de encontrar rostos pequenos.
  if(!results.length){
   const larger=smallImage(img,Math.max(maxSide,960));
   results=await faceapi.detectAllFaces(larger,new faceapi.TinyFaceDetectorOptions({inputSize:608,scoreThreshold:.10})).withFaceLandmarks(true).withFaceDescriptors();
+  results=filterFaceDetections(results,larger.width,larger.height,.42);
  }
- // Detector SSD como alternativa para fotos em que o detector Tiny não localiza o rosto.
+ // SSD é usado como alternativa, com confiança mínima mais alta, sem substituir o Tiny em fotos de grupo.
  if(!results.length){
   const larger=smallImage(img,Math.max(maxSide,960));
-  results=await faceapi.detectAllFaces(larger,new faceapi.SsdMobilenetv1Options({minConfidence:.2,maxResults:10})).withFaceLandmarks(false).withFaceDescriptors();
+  results=await faceapi.detectAllFaces(larger,new faceapi.SsdMobilenetv1Options({minConfidence:.50,maxResults:100})).withFaceLandmarks(false).withFaceDescriptors();
+  results=filterFaceDetections(results,larger.width,larger.height,.50);
  }
  return results;
 }
