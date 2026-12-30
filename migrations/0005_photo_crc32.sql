@@ -1,0 +1,1 @@
+ALTER TABLE mgcm_photos ADD COLUMN crc32 TEXT;
