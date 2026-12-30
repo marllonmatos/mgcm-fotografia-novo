@@ -333,9 +333,31 @@ app.get("/api/admin/albums/:id/photos",async c=>{
  const albumId=c.req.param("id");
  const album=await c.env.DB.prepare("SELECT id FROM mgcm_albums WHERE id=?").bind(albumId).first<{id:string}>();
  if(!album)return c.json({error:"Álbum não encontrado."},404);
- const rows=await c.env.DB.prepare("SELECT id,original_name,size_bytes,created_at FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
-  .bind(albumId).all<{id:string;original_name:string;size_bytes:number;created_at:string}>();
- return c.json({photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,sizeBytes:p.size_bytes,createdAt:p.created_at}))},200,{"cache-control":"no-store"});
+ const rows=await c.env.DB.prepare("SELECT id,original_name,size_bytes,created_at,crc32 FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+  .bind(albumId).all<{id:string;original_name:string;size_bytes:number;created_at:string;crc32:string|null}>();
+ return c.json({photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,sizeBytes:p.size_bytes,createdAt:p.created_at,crcReady:Boolean(p.crc32)}))},200,{"cache-control":"no-store"});
+});
+app.get("/api/admin/albums/:id/photos/:photoId/original",async c=>{
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const row=await c.env.DB.prepare("SELECT original_key,mime_type,original_name FROM mgcm_photos WHERE id=? AND album_id=?")
+  .bind(c.req.param("photoId"),c.req.param("id")).first<{original_key:string;mime_type:string;original_name:string}>();
+ if(!row)return c.notFound();
+ const object=await c.env.PHOTOS.get(row.original_key);
+ if(!object)return c.notFound();
+ return new Response(object.body,{headers:{"content-type":row.mime_type,"content-disposition":"inline","cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+});
+app.post("/api/admin/albums/:id/photos/crc",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const body=await c.req.json<{items?:unknown}>().catch(()=>({}));
+ if(!Array.isArray(body.items)||body.items.length<1||body.items.length>50)return c.json({error:"Lote de verificações inválido."},400);
+ const statements=[];
+ for(const item of body.items){
+  if(!item||typeof item!=="object"||typeof (item as any).id!=="string"||typeof (item as any).crc32!=="string"||! /^[0-9a-f]{8}$/i.test((item as any).crc32))return c.json({error:"Código de verificação inválido."},400);
+  statements.push(c.env.DB.prepare("UPDATE mgcm_photos SET crc32=? WHERE id=? AND album_id=?").bind((item as any).crc32.toLowerCase(),(item as any).id,c.req.param("id")));
+ }
+ await c.env.DB.batch(statements);
+ return c.json({ok:true,updated:statements.length});
 });
 app.get("/api/admin/albums/:id/photos/:photoId/preview",async c=>{
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
@@ -360,12 +382,14 @@ app.post("/api/admin/albums/:id/photos",async c=>{
  const thumbnail=form.get("thumbnail");
  if(!(thumbnail instanceof File)||thumbnail.type!=="image/webp"||thumbnail.size<1||thumbnail.size>500*1024)
   return c.json({error:"Não foi possível preparar a miniatura. Tente selecionar a foto novamente."},400);
+ const crc32=String(form.get("crc32")||"");
+ if(!/^[0-9a-f]{8}$/i.test(crc32))return c.json({error:"Não foi possível validar a foto para o ZIP. Selecione-a novamente."},400);
  const id=crypto.randomUUID();const key="albums/"+album.id+"/"+id+"."+ext;const thumbKey="albums/"+album.id+"/thumbs/"+id+".webp";
  try{
   await c.env.PHOTOS.put(key,file.stream(),{httpMetadata:{contentType:file.type}});
   await c.env.PHOTOS.put(thumbKey,thumbnail.stream(),{httpMetadata:{contentType:"image/webp"}});
-  await c.env.DB.prepare("INSERT INTO mgcm_photos (id,album_id,original_key,thumbnail_key,original_name,mime_type,size_bytes) VALUES (?,?,?,?,?,?,?)")
-   .bind(id,album.id,key,thumbKey,file.name.slice(0,255),file.type,file.size).run();
+  await c.env.DB.prepare("INSERT INTO mgcm_photos (id,album_id,original_key,thumbnail_key,original_name,mime_type,size_bytes,crc32) VALUES (?,?,?,?,?,?,?,?)")
+   .bind(id,album.id,key,thumbKey,file.name.slice(0,255),file.type,file.size,crc32.toLowerCase()).run();
   return c.json({ok:true,photo:{id,name:file.name}},201);
  }catch{
   await c.env.PHOTOS.delete(key).catch(()=>{});await c.env.PHOTOS.delete(thumbKey).catch(()=>{});
@@ -415,21 +439,20 @@ const ZIP_CRC_TABLE = (() => {
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); table[n] = c >>> 0; }
   return table;
 })();
-function zipCrcUpdate(crc: number, bytes: Uint8Array): number {
-  let value = crc;
-  for (let i = 0; i < bytes.length; i++) value = ZIP_CRC_TABLE[(value ^ bytes[i]) & 0xff] ^ (value >>> 8);
-  return value >>> 0;
-}
 function zipDosDate(date = new Date()): { time: number; day: number } {
   const year = Math.max(1980, date.getFullYear());
   return { time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2), day: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate() };
 }
 type ZipEntry = { name: Uint8Array; crc: number; size: number; offset: number; time: number; day: number };
-async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; original_name: string; size_bytes: number }[], albumTitle: string): Promise<Response> {
+async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; original_name: string; size_bytes: number; crc32: string | null }[], albumTitle: string): Promise<Response> {
   const total = photos.reduce((sum, photo) => sum + (Number(photo.size_bytes) || 0), 0);
   // ZIP32 supports files smaller than 4 GiB and up to 65,535 entries.
   if (total > 3_800_000_000 || photos.length > 60_000) {
     return new Response(JSON.stringify({ error: "Este álbum é grande demais para um único arquivo ZIP. Baixe as fotos em grupos menores." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
+
+  if (photos.some(photo => !photo.crc32 || !/^[0-9a-f]{8}$/i.test(photo.crc32))) {
+    return new Response(JSON.stringify({ error: "Este álbum ainda precisa ser preparado para o download completo. Peça ao fotógrafo para abrir o painel e clicar em “Preparar download ZIP”." }), { status: 409, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
 
   // Check every original before sending ZIP headers. A missing R2 object must
@@ -476,7 +499,7 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
       ]));
 
       const reader = object.body.getReader();
-      let crcState = 0xffffffff;
+      const crc = Number.parseInt(photo.crc32!, 16) >>> 0;
       let size = 0;
       try {
         while (true) {
@@ -485,14 +508,13 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
           const chunk = part.value;
           size += chunk.byteLength;
           if (size > 0xffffffff || offset > 0xffffffff - chunk.byteLength) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
-          crcState = zipCrcUpdate(crcState, chunk);
           if (chunk.byteLength) yield emit(chunk);
         }
       } finally {
         reader.releaseLock();
       }
 
-      const crc = (crcState ^ 0xffffffff) >>> 0;
+      if (size !== Number(photo.size_bytes)) throw new Error("O tamanho de uma foto não corresponde ao cadastro do álbum.");
       // Data descriptor: signature, CRC-32, compressed size, uncompressed size.
       yield emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
       entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
@@ -574,8 +596,8 @@ app.get("/api/client/gallery",async c=>{
 app.get("/api/client/gallery/download", async c => {
   const client = await currentClient(c);
   if (!client) return c.json({ error: "Sua sessão expirou. Entre novamente com o nome e a senha do álbum." }, 401);
-  const rows = await c.env.DB.prepare("SELECT original_key,original_name,size_bytes FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
-    .bind(client.album_id).all<{ original_key: string; original_name: string; size_bytes: number }>();
+  const rows = await c.env.DB.prepare("SELECT original_key,original_name,size_bytes,crc32 FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{ original_key: string; original_name: string; size_bytes: number; crc32: string | null }>();
   const photos = rows.results ?? [];
   if (!photos.length) return c.json({ error: "Este álbum ainda não possui fotografias." }, 404);
   return streamAlbumZip(c.env.PHOTOS, photos, client.title);
@@ -589,8 +611,8 @@ app.post("/api/client/gallery/download-matched", async c => {
     return c.json({ error: "Selecione pelo menos uma foto encontrada." }, 400);
   }
   const wanted = new Set(body.ids as string[]);
-  const rows = await c.env.DB.prepare("SELECT id,original_key,original_name,size_bytes FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
-    .bind(client.album_id).all<{id:string;original_key:string;original_name:string;size_bytes:number}>();
+  const rows = await c.env.DB.prepare("SELECT id,original_key,original_name,size_bytes,crc32 FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{id:string;original_key:string;original_name:string;size_bytes:number;crc32:string|null}>();
   const photos = (rows.results ?? []).filter(photo => wanted.has(photo.id));
   if (!photos.length) return c.json({ error: "Nenhuma foto encontrada para baixar." }, 404);
   return streamAlbumZip(c.env.PHOTOS, photos, client.title + "-fotos-encontradas");
