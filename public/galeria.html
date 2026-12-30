@@ -37,7 +37,7 @@ const galleryStatus=document.getElementById("galleryStatus");
 const downloadAlbum=document.getElementById("downloadAlbum");
 let allPhotos=[],matchedIds=[];
 downloadAlbum.addEventListener("click",async(event)=>{
- event.preventDefault();if(downloadAlbum.dataset.busy==="1")return;downloadAlbum.dataset.busy="1";downloadAlbum.setAttribute("aria-busy","true");
+ event.preventDefault();if(downloadAlbum.getAttribute("aria-disabled")==="true"||downloadAlbum.dataset.busy==="1")return;downloadAlbum.dataset.busy="1";downloadAlbum.setAttribute("aria-busy","true");
  galleryStatus.textContent="Preparando o arquivo ZIP do álbum...";
  try{
   const response=await fetch(downloadAlbum.href,{credentials:"same-origin",cache:"no-store"});
