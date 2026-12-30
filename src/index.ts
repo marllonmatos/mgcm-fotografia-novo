@@ -583,9 +583,11 @@ app.post("/api/client/login",async c=>{
 app.get("/api/client/gallery",async c=>{
   const client=await currentClient(c);
   if(!client)return c.json({error:"Sua sessão expirou. Entre novamente com o nome e a senha do álbum."},401);
-  const rows=await c.env.DB.prepare("SELECT id,original_name,thumbnail_key FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
-    .bind(client.album_id).all<{id:string;original_name:string;thumbnail_key:string|null}>();
-  return c.json({album:client.title,photos:(rows.results??[]).map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},200,{"cache-control":"no-store"});
+  const rows=await c.env.DB.prepare("SELECT id,original_name,thumbnail_key,crc32 FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
+    .bind(client.album_id).all<{id:string;original_name:string;thumbnail_key:string|null;crc32:string|null}>();
+  const photos=rows.results??[];
+  const zipReady=photos.length>0&&photos.every(p=>Boolean(p.crc32&&/^[0-9a-f]{8}$/i.test(p.crc32)));
+  return c.json({album:client.title,zipReady,photoCount:photos.length,photos:photos.map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},200,{"cache-control":"no-store"});
 });
 
 app.get("/api/client/gallery/download", async c => {
