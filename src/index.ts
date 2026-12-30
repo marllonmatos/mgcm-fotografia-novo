@@ -484,17 +484,18 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
       const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
       const stamp = zipDosDate();
       const localOffset = offset;
+      const crc = Number.parseInt(photo.crc32!, 16) >>> 0;
+      const expectedSize = Number(photo.size_bytes);
 
-      // Bit 3 indicates that CRC and sizes follow the streamed file data.
-      // This lets us copy R2 chunks directly without buffering a whole photo.
+      // Write CRC and sizes in the local header. This uses the simplest
+      // ZIP_STORED layout and avoids data descriptors for broad extractor compatibility.
       yield emit(zipJoin([
-        zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0),
-        zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0),
-        zipU32(0), zipU16(filename.length), zipU16(0), filename
+        zipU32(0x04034b50), zipU16(20), zipU16(0x0800), zipU16(0),
+        zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(size),
+        zipU32(size), zipU16(filename.length), zipU16(0), filename
       ]));
 
       const reader = object.body.getReader();
-      const crc = Number.parseInt(photo.crc32!, 16) >>> 0;
       let size = 0;
       try {
         while (true) {
@@ -510,8 +511,6 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
       }
 
       if (size !== Number(photo.size_bytes)) throw new Error("O tamanho de uma foto não corresponde ao cadastro do álbum.");
-      // Data descriptor: signature, CRC-32, compressed size, uncompressed size.
-      yield emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
       entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
       if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
     }
@@ -519,7 +518,7 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
     const centralOffset = offset;
     for (const entry of entries) {
       yield emit(zipJoin([
-        zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0),
+        zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0800), zipU16(0),
         zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size),
         zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0),
         zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name
