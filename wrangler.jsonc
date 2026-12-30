@@ -25,6 +25,9 @@
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG-3Rzivrszf9LGH"
   },
+  "limits": {
+    "cpu_ms": 30000
+  },
   "observability": {
     "logs": {
       "enabled": true,
