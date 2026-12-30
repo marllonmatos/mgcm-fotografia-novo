@@ -491,8 +491,8 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
       // ZIP_STORED layout and avoids data descriptors for broad extractor compatibility.
       yield emit(zipJoin([
         zipU32(0x04034b50), zipU16(20), zipU16(0x0800), zipU16(0),
-        zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(size),
-        zipU32(size), zipU16(filename.length), zipU16(0), filename
+        zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(expectedSize),
+        zipU32(expectedSize), zipU16(filename.length), zipU16(0), filename
       ]));
 
       const reader = object.body.getReader();
