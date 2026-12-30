@@ -426,69 +426,113 @@ function zipDosDate(date = new Date()): { time: number; day: number } {
 }
 type ZipEntry = { name: Uint8Array; crc: number; size: number; offset: number; time: number; day: number };
 async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; original_name: string; size_bytes: number }[], albumTitle: string): Promise<Response> {
-  const total = photos.reduce((sum, photo) => sum + photo.size_bytes, 0);
-  // ZIP32 supports at most 4 GiB. Keep a safety margin for headers and directory records.
-  if (total > 3_800_000_000 || photos.length > 60_000) return new Response(JSON.stringify({ error: "Este álbum é grande demais para um único arquivo ZIP. Baixe as fotos em grupos menores." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8" } });
+  const total = photos.reduce((sum, photo) => sum + (Number(photo.size_bytes) || 0), 0);
+  // ZIP32 supports files smaller than 4 GiB and up to 65,535 entries.
+  if (total > 3_800_000_000 || photos.length > 60_000) {
+    return new Response(JSON.stringify({ error: "Este álbum é grande demais para um único arquivo ZIP. Baixe as fotos em grupos menores." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  }
+
+  // Check every original before sending ZIP headers. A missing R2 object must
+  // produce a normal JSON error, not a truncated archive after download starts.
+  for (let i = 0; i < photos.length; i += 20) {
+    const batch = photos.slice(i, i + 20);
+    const checks = await Promise.all(batch.map(photo => bucket.head(photo.original_key)));
+    if (checks.some(object => !object)) {
+      console.error("ZIP interrompido: foto original ausente no R2.", { batchStart: i, batchSize: batch.length });
+      return new Response(JSON.stringify({ error: "Uma ou mais fotos deste álbum não estão disponíveis no armazenamento. Avise o fotógrafo para verificar o álbum." }), { status: 409, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    }
+  }
+
   const encoder = new TextEncoder();
   const safeTitle = albumTitle.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "album";
-  const headers = { "content-type": "application/zip", "content-disposition": `attachment; filename="${safeTitle}.zip"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
+  const headers = {
+    "content-type": "application/zip",
+    "content-disposition": `attachment; filename="${safeTitle}.zip"`,
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "x-album-photo-count": String(photos.length)
+  };
+
   const generate = async function* (): AsyncGenerator<Uint8Array> {
     const entries: ZipEntry[] = [];
     let offset = 0;
     const emit = (bytes: Uint8Array) => { offset += bytes.length; return bytes; };
+
     for (let i = 0; i < photos.length; i++) {
       const photo = photos[i];
       const object = await bucket.get(photo.original_key);
-      if (!object) throw new Error("Uma das fotos deste álbum não está disponível.");
-      const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n\\"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
+      if (!object?.body) throw new Error("Uma das fotos deste álbum não está disponível.");
+      const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
       const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
       const stamp = zipDosDate();
       const localOffset = offset;
-      // Read one original photo at a time so its CRC and exact size are known
-      // before writing the ZIP local header. This avoids data-descriptor
-      // compatibility problems in desktop and mobile archive utilities.
-      const data = new Uint8Array(await object.arrayBuffer());
-      const size = data.length;
-      if (size > 0xffffffff) throw new Error("Uma foto excede o limite de tamanho do ZIP.");
-      const crc = (zipCrcUpdate(0xffffffff, data) ^ 0xffffffff) >>> 0;
-      yield emit(zipJoin([zipU32(0x04034b50), zipU16(20), zipU16(0x0800), zipU16(0), zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(size), zipU32(size), zipU16(filename.length), zipU16(0), filename]));
-      yield emit(data);
+
+      // Bit 3 indicates that CRC and sizes follow the streamed file data.
+      // This lets us copy R2 chunks directly without buffering a whole photo.
+      yield emit(zipJoin([
+        zipU32(0x04034b50), zipU16(20), zipU16(0x0808), zipU16(0),
+        zipU16(stamp.time), zipU16(stamp.day), zipU32(0), zipU32(0),
+        zipU32(0), zipU16(filename.length), zipU16(0), filename
+      ]));
+
+      const reader = object.body.getReader();
+      let crcState = 0xffffffff;
+      let size = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          const chunk = part.value;
+          size += chunk.byteLength;
+          if (size > 0xffffffff || offset + size > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
+          crcState = zipCrcUpdate(crcState, chunk);
+          if (chunk.byteLength) yield emit(chunk);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      const crc = (crcState ^ 0xffffffff) >>> 0;
+      // Data descriptor: signature, CRC-32, compressed size, uncompressed size.
+      yield emit(zipJoin([zipU32(0x08074b50), zipU32(crc), zipU32(size), zipU32(size)]));
       entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
       if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
     }
+
     const centralOffset = offset;
     for (const entry of entries) {
-      yield emit(zipJoin([zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0800), zipU16(0), zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size), zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0), zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name]));
+      yield emit(zipJoin([
+        zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0808), zipU16(0),
+        zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size),
+        zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0),
+        zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name
+      ]));
     }
     const centralSize = offset - centralOffset;
-    yield emit(zipJoin([zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length), zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)]));
+    yield emit(zipJoin([
+      zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length),
+      zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)
+    ]));
   };
+
   const iterator = generate();
-  let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      // Pump the complete ZIP stream explicitly. This avoids relying on
-      // repeated pull scheduling while R2 objects are being streamed.
-      (async () => {
-        try {
-          while (!cancelled) {
-            const item = await iterator.next();
-            if (item.done) break;
-            controller.enqueue(item.value);
-          }
-          if (!cancelled) controller.close();
-        } catch (error) {
-          console.error("Falha ao gerar ZIP do álbum:", error);
-          if (!cancelled) controller.error(error);
-        }
-      })();
+    async pull(controller) {
+      try {
+        const item = await iterator.next();
+        if (item.done) controller.close();
+        else controller.enqueue(item.value);
+      } catch (error) {
+        console.error("Falha ao gerar ZIP do álbum:", error);
+        controller.error(error);
+      }
     },
     async cancel() {
-      cancelled = true;
       await iterator.return(undefined);
     }
-  });
-  return new Response(body, { headers: { ...headers, "x-album-photo-count": String(photos.length) } });
+  }, { highWaterMark: 1 });
+
+  return new Response(body, { headers });
 }
 
 const CLIENT_SESSION_COOKIE = "mgcm_client_session";
