@@ -6,7 +6,7 @@
 </head><body>
 <header class="site-header"><a class="brand" href="/">MGCM <span>FOTOGRAFIA</span></a><a href="/" style="color:#c5a46d;text-decoration:none;font-size:12px">Voltar ao início</a></header>
 <main class="gallery-wrap"><div class="gallery-top"><div><p class="eyebrow">ÁREA DO CLIENTE</p><h1 id="albumTitle" style="font:42px Georgia,serif">Sua galeria</h1><p class="gallery-note">Visualize suas fotos e baixe os arquivos originais.</p></div><button class="gallery-btn" id="logout">Sair da galeria</button></div>
-<div class="gallery-actions"><a class="gallery-btn" id="downloadAlbum" href="/api/client/gallery/download" aria-disabled="true">Baixar álbum completo (ZIP)</a></div>
+<div class="gallery-actions"><a class="gallery-btn" id="downloadAlbum" href="/api/client/gallery/download" aria-disabled="true">Baixar álbum completo (ZIP)</a><button class="gallery-btn" id="findFaces" type="button" disabled>Reconhecimento facial</button></div>
 <p id="zipAvailability" class="gallery-note" role="status" aria-live="polite">Verificando se o álbum está pronto para download...</p>
 <p id="galleryStatus" class="gallery-note" role="status" aria-live="polite">Carregando as fotografias...</p>
 <div id="gallery" class="gallery-grid" aria-live="polite"></div>
@@ -15,7 +15,7 @@
 <p>Envie uma selfie nítida, de frente e com boa iluminação. A comparação acontece neste aparelho; a selfie não é enviada nem armazenada no site.</p>
 <label class="face-file">Escolher selfie <input id="selfie" type="file" accept="image/jpeg,image/png,image/webp" capture="user"></label>
 <label class="face-consent"><input id="faceConsent" type="checkbox"> Concordo em usar temporariamente minha imagem facial para localizar fotos semelhantes neste álbum. Entendo que se trata de dado biométrico sensível.</label>
-<button class="gallery-btn" id="findFaces" type="button" disabled>Encontrar minhas fotos</button>
+
 <p id="faceStatus" role="status" aria-live="polite"></p>
 <div class="gallery-actions" id="matchedActions" hidden><button class="gallery-btn" id="downloadMatched" type="button">Baixar fotos encontradas (ZIP)</button></div>
 <div id="matchedGallery" class="gallery-grid"></div>
