@@ -193,14 +193,17 @@ $("#prepareAlbumZip").addEventListener("click",async()=>{
   const data=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
   const pending=data.photos.filter(p=>!p.crcReady);
   if(!pending.length){$("#uploadProgress").textContent="Este álbum já está preparado para download ZIP.";return;}
-  let done=0;
+  let done=0,batch=[];
   for(const photo of pending){
    $("#uploadProgress").textContent="Preparando ZIP: "+(done+1)+" de "+pending.length+" · "+photo.name;
    const response=await fetch("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/"+encodeURIComponent(photo.id)+"/original",{credentials:"same-origin",cache:"no-store"});
    if(!response.ok)throw new Error("Não foi possível ler "+photo.name+".");
    const crc32=await crc32Stream(response.body);
-   await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/crc",{method:"POST",body:JSON.stringify({items:[{id:photo.id,crc32}]})});
-   done++;
+   batch.push({id:photo.id,crc32});done++;
+   if(batch.length===25||done===pending.length){
+    await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/crc",{method:"POST",body:JSON.stringify({items:batch})});
+    batch=[];
+   }
   }
   $("#uploadProgress").textContent="Pronto! "+done+" foto(s) verificadas. O álbum já pode ser baixado em ZIP.";
   await loadAlbumPhotos();
