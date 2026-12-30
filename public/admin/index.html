@@ -73,6 +73,8 @@ body{background:#f5f3ef!important;color:#262522!important}
   <label>Ou selecionar uma pasta inteira com fotos<input id="albumFolder" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory directory multiple></label>
   <p class="muted">Você pode escolher fotos avulsas ou uma pasta. Os arquivos originais serão mantidos; miniaturas leves serão criadas automaticamente para acelerar a galeria.</p>
   <button id="uploadAlbumPhotos" class="btn" type="button">Adicionar fotos ao álbum</button>
+  <button id="prepareAlbumZip" class="btn" type="button" style="margin-left:8px">Preparar download ZIP</button>
+  <p class="muted">Na primeira vez, o painel vai verificar as fotos antigas no seu navegador. Isso não altera nem reenvia os originais.</p>
   <p id="uploadProgress" class="muted" role="status"></p>
   <p id="managedPhotoCount" class="muted"></p>
   <h3>Fotos deste álbum</h3><div id="managedAlbumPhotos">Selecione um álbum para visualizar as fotos.</div>
@@ -137,7 +139,7 @@ async function loadAlbumPhotos(){
  const root=$("#managedAlbumPhotos");root.textContent="Carregando fotos...";
  try{
   const d=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
-  root.innerHTML=d.photos.length?'<div class="album-photo-grid">'+d.photos.map(p=>`<article class="album-photo-card"><img loading="lazy" decoding="async" src="/api/admin/albums/${encodeURIComponent(activeAlbumId)}/photos/${encodeURIComponent(p.id)}/preview" alt="${esc(p.name)}"><div class="album-photo-meta"><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${(Number(p.sizeBytes)||0)/1024/1024<0.01?"":(Number(p.sizeBytes)/1024/1024).toFixed(2)+" MB"}</small><button type="button" class="btn danger" data-delete-photo="${esc(p.id)}">Excluir foto</button></div></article>`).join("")+'</div>':"Este álbum ainda não tem fotos.";
+  root.innerHTML=d.photos.length?'<div class="album-photo-grid">'+d.photos.map(p=>`<article class="album-photo-card"><img loading="lazy" decoding="async" src="/api/admin/albums/${encodeURIComponent(activeAlbumId)}/photos/${encodeURIComponent(p.id)}/preview" alt="${esc(p.name)}"><div class="album-photo-meta"><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${(Number(p.sizeBytes)||0)/1024/1024<0.01?"":(Number(p.sizeBytes)/1024/1024).toFixed(2)+" MB"} · ${p.crcReady?"ZIP pronto":"ZIP pendente"}</small><button type="button" class="btn danger" data-delete-photo="${esc(p.id)}">Excluir foto</button></div></article>`).join("")+'</div>':"Este álbum ainda não tem fotos.";
   $("#managedPhotoCount").textContent=d.photos.length+" foto(s) neste álbum.";
  }catch(e){root.textContent=e.message}
 }
@@ -150,6 +152,14 @@ $("#albumForm").addEventListener("submit",async e=>{
   e.currentTarget.reset();loadAlbums();
  }catch(err){$("#albumMsg").textContent=err.message}
 });
+const CRC_TABLE=(()=>{const table=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);table[n]=c>>>0;}return table;})();
+async function crc32Stream(stream){
+ let crc=0xffffffff;const reader=stream.getReader();
+ try{while(true){const part=await reader.read();if(part.done)break;const bytes=part.value;for(let i=0;i<bytes.length;i++)crc=CRC_TABLE[(crc^bytes[i])&255]^(crc>>>8);}}
+ finally{reader.releaseLock();}
+ return ((crc^0xffffffff)>>>0).toString(16).padStart(8,"0");
+}
+async function crc32File(file){return crc32Stream(file.stream());}
 async function makeAlbumThumbnail(file){
  const bitmap=await createImageBitmap(file);
  const max=640,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
@@ -167,13 +177,35 @@ $("#uploadAlbumPhotos").addEventListener("click",async()=>{
   try{
    const thumbnail=await makeAlbumThumbnail(file);
    if(!thumbnail)throw new Error("Não foi possível criar a miniatura.");
-   const data=new FormData();data.append("photo",file,file.name);data.append("thumbnail",thumbnail,file.name.replace(/\\.[^.]+$/,"")+".webp");
+   const crc32=await crc32File(file);
+   const data=new FormData();data.append("photo",file,file.name);data.append("thumbnail",thumbnail,file.name.replace(/\\.[^.]+$/,"")+".webp");data.append("crc32",crc32);
    await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});done++;
   }catch(err){failed++;$("#uploadProgress").textContent="Falha em "+file.name+": "+err.message}
   $("#uploadProgress").textContent="Enviando "+(done+failed)+" de "+files.length+" · concluídas: "+done+" · falhas: "+failed;
  }
  $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) adicionada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
  button.disabled=false;$("#albumPhotos").value="";$("#albumFolder").value="";await loadAlbums();await loadAlbumPhotos();
+});
+$("#prepareAlbumZip").addEventListener("click",async()=>{
+ if(!activeAlbumId){$("#uploadProgress").textContent="Selecione um álbum primeiro.";return;}
+ const button=$("#prepareAlbumZip");button.disabled=true;
+ try{
+  const data=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
+  const pending=data.photos.filter(p=>!p.crcReady);
+  if(!pending.length){$("#uploadProgress").textContent="Este álbum já está preparado para download ZIP.";return;}
+  let done=0;
+  for(const photo of pending){
+   $("#uploadProgress").textContent="Preparando ZIP: "+(done+1)+" de "+pending.length+" · "+photo.name;
+   const response=await fetch("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/"+encodeURIComponent(photo.id)+"/original",{credentials:"same-origin",cache:"no-store"});
+   if(!response.ok)throw new Error("Não foi possível ler "+photo.name+".");
+   const crc32=await crc32Stream(response.body);
+   await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/crc",{method:"POST",body:JSON.stringify({items:[{id:photo.id,crc32}]})});
+   done++;
+  }
+  $("#uploadProgress").textContent="Pronto! "+done+" foto(s) verificadas. O álbum já pode ser baixado em ZIP.";
+  await loadAlbumPhotos();
+ }catch(error){$("#uploadProgress").textContent="Não foi possível preparar o ZIP: "+error.message;}
+ finally{button.disabled=false;}
 });
 $("#albumList").addEventListener("click",async e=>{
  const manage=e.target?.closest("[data-manage-album]");
