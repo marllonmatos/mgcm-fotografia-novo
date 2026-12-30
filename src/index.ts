@@ -484,7 +484,7 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
           if (part.done) break;
           const chunk = part.value;
           size += chunk.byteLength;
-          if (size > 0xffffffff || offset + size > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
+          if (size > 0xffffffff || offset > 0xffffffff - chunk.byteLength) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
           crcState = zipCrcUpdate(crcState, chunk);
           if (chunk.byteLength) yield emit(chunk);
         }
