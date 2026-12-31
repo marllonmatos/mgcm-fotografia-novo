@@ -1,0 +1,1 @@
+ALTER TABLE mgcm_albums ADD COLUMN drive_folder_url TEXT;
