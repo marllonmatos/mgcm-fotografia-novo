@@ -68,13 +68,12 @@ body{background:#f5f3ef!important;color:#262522!important}
  <p id="albumMsg" class="muted" role="status"></p>
  <div id="newAlbumUpload" class="hidden">
   <p><strong id="createdAlbumName"></strong></p>
+  <form id="driveLinkForm" class="form"><label>Link da pasta do Google Drive<input id="driveFolderUrl" name="driveFolderUrl" type="url" placeholder="https://drive.google.com/drive/folders/..." maxlength="1000"></label><button class="btn">Salvar link do Google Drive</button><button id="clearDriveLink" class="btn" type="button">Remover link</button><p id="driveLinkMsg" class="muted" role="status">Cole aqui o link da pasta compartilhada com o cliente como leitor.</p></form>
   <p class="muted">Adicione novas fotos a este álbum. As fotos existentes, o link e a senha do cliente serão mantidos.</p>
   <label>Selecionar fotos<input id="albumPhotos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
   <label>Ou selecionar uma pasta inteira com fotos<input id="albumFolder" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory directory multiple></label>
   <p class="muted">Você pode escolher fotos avulsas ou uma pasta. Os arquivos originais serão mantidos; miniaturas leves serão criadas automaticamente para acelerar a galeria.</p>
   <button id="uploadAlbumPhotos" class="btn" type="button">Adicionar fotos ao álbum</button>
-  <button id="prepareAlbumZip" class="btn" type="button" style="margin-left:8px">Preparar download ZIP</button>
-  <p class="muted">Na primeira vez, o painel vai verificar as fotos antigas no seu navegador. Isso não altera nem reenvia os originais.</p>
   <p id="uploadProgress" class="muted" role="status"></p>
   <p id="managedPhotoCount" class="muted"></p>
   <h3>Fotos deste álbum</h3><div id="managedAlbumPhotos">Selecione um álbum para visualizar as fotos.</div>
@@ -119,12 +118,12 @@ $("#photographerSearch").addEventListener("input",filterPhotographers);
 $("#clearPhotographerSearch").addEventListener("click",()=>{$("#photographerSearch").value="";filterPhotographers();$("#photographerSearch").focus()});
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
-let activeAlbumId=null;
+let activeAlbumId=null,activeDriveUrl="";
 async function loadAlbums(){
  try{
   const d=await api("/api/admin/albums");
   $("#statAlbums").textContent=d.albums.length;$("#statPhotos").textContent=d.albums.reduce((sum,a)=>sum+(Number(a.photoCount)||0),0);
-  $("#albumList").innerHTML=d.albums.length?d.albums.map(a=>`<article class="application"><div><strong>${esc(a.title)}</strong><p>${a.photoCount} foto(s) · ${a.isPublished?"Publicado":"Não publicado"}</p><p class="muted">Nome para o cliente: ${esc(a.title)}</p></div><div class="menu-actions"><button type="button" class="btn" data-manage-album="${esc(a.id)}" data-album-title="${esc(a.title)}">Gerenciar fotos</button><button type="button" class="btn danger" data-delete-album="${esc(a.id)}">Excluir álbum</button></div></article>`).join(""):"Nenhum álbum cadastrado ainda.";
+  window.__mgcmAlbums=d.albums;$("#albumList").innerHTML=d.albums.length?d.albums.map(a=>`<article class="application"><div><strong>${esc(a.title)}</strong><p>${a.photoCount} foto(s) · ${a.isPublished?"Publicado":"Não publicado"}</p><p class="muted">Nome para o cliente: ${esc(a.title)}</p></div><div class="menu-actions"><button type="button" class="btn" data-manage-album="${esc(a.id)}" data-album-title="${esc(a.title)}">Gerenciar fotos</button><button type="button" class="btn danger" data-delete-album="${esc(a.id)}">Excluir álbum</button></div></article>`).join(""):"Nenhum álbum cadastrado ainda.";
  }catch(e){$("#albumList").textContent=e.message}
 }
 async function manageAlbum(id,title){
@@ -132,6 +131,7 @@ async function manageAlbum(id,title){
  $("#createdAlbumName").textContent="Gerenciando álbum: "+title;
  $("#newAlbumUpload").classList.remove("hidden");
  $("#uploadProgress").textContent="Você pode acrescentar fotos sem alterar o link ou a senha do cliente.";
+ const saved=(window.__mgcmAlbums||[]).find(item=>item.id===id);$("#driveFolderUrl").value=saved?.driveFolderUrl||"";$("#driveLinkMsg").textContent=saved?.driveFolderUrl?"Link do Google Drive já cadastrado.":"Cole o link da pasta compartilhada com o cliente como leitor.";
  await loadAlbumPhotos();
 }
 async function loadAlbumPhotos(){
@@ -186,29 +186,15 @@ $("#uploadAlbumPhotos").addEventListener("click",async()=>{
  $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) adicionada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
  button.disabled=false;$("#albumPhotos").value="";$("#albumFolder").value="";await loadAlbums();await loadAlbumPhotos();
 });
-$("#prepareAlbumZip").addEventListener("click",async()=>{
- if(!activeAlbumId){$("#uploadProgress").textContent="Selecione um álbum primeiro.";return;}
- const button=$("#prepareAlbumZip");button.disabled=true;
- try{
-  const data=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos");
-  const pending=data.photos.filter(p=>!p.crcReady);
-  if(!pending.length){$("#uploadProgress").textContent="Este álbum já está preparado para download ZIP.";return;}
-  let done=0,batch=[];
-  for(const photo of pending){
-   $("#uploadProgress").textContent="Preparando ZIP: "+(done+1)+" de "+pending.length+" · "+photo.name;
-   const response=await fetch("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/"+encodeURIComponent(photo.id)+"/original",{credentials:"same-origin",cache:"no-store"});
-   if(!response.ok)throw new Error("Não foi possível ler "+photo.name+".");
-   const crc32=await crc32Stream(response.body);
-   batch.push({id:photo.id,crc32});done++;
-   if(batch.length===25||done===pending.length){
-    await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos/crc",{method:"POST",body:JSON.stringify({items:batch})});
-    batch=[];
-   }
-  }
-  $("#uploadProgress").textContent="Pronto! "+done+" foto(s) verificadas. O álbum já pode ser baixado em ZIP.";
-  await loadAlbumPhotos();
- }catch(error){$("#uploadProgress").textContent="Não foi possível preparar o ZIP: "+error.message;}
- finally{button.disabled=false;}
+$("#driveLinkForm").addEventListener("submit",async e=>{
+ e.preventDefault();if(!activeAlbumId)return;
+ const button=e.currentTarget.querySelector("button[type=submit],button:not([type])");if(button)button.disabled=true;
+ try{const url=$("#driveFolderUrl").value.trim();const d=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/drive-link",{method:"PUT",body:JSON.stringify({url})});$("#driveLinkMsg").textContent=d.message;await loadAlbums();}
+ catch(error){$("#driveLinkMsg").textContent=error.message;}
+ finally{if(button)button.disabled=false;}
+});
+$("#clearDriveLink").addEventListener("click",async()=>{
+ if(!activeAlbumId)return;try{await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/drive-link",{method:"PUT",body:JSON.stringify({url:""})});$("#driveFolderUrl").value="";$("#driveLinkMsg").textContent="Link removido.";await loadAlbums();}catch(error){$("#driveLinkMsg").textContent=error.message;}
 });
 $("#albumList").addEventListener("click",async e=>{
  const manage=e.target?.closest("[data-manage-album]");
