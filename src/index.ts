@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { Zip, ZipPassThrough } from "fflate";
 
 type Env = {
   DB: D1Database;
@@ -437,46 +438,25 @@ app.delete("/api/admin/albums/:id",async c=>{
 });
 
 
-function zipU16(value: number): Uint8Array {
-  const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, value, true); return b;
-}
-function zipU32(value: number): Uint8Array {
-  const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, value >>> 0, true); return b;
-}
-function zipJoin(parts: Uint8Array[]): Uint8Array {
-  const size = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(size); let offset = 0;
-  for (const part of parts) { out.set(part, offset); offset += part.length; }
-  return out;
-}
-function zipDosDate(date = new Date()): { time: number; day: number } {
-  const year = Math.max(1980, date.getFullYear());
-  return { time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2), day: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate() };
-}
-type ZipEntry = { name: Uint8Array; crc: number; size: number; offset: number; time: number; day: number };
 async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; original_name: string; size_bytes: number; crc32: string | null }[], albumTitle: string): Promise<Response> {
   const total = photos.reduce((sum, photo) => sum + (Number(photo.size_bytes) || 0), 0);
-  // ZIP32 supports files smaller than 4 GiB and up to 65,535 entries.
   if (total > 3_800_000_000 || photos.length > 60_000) {
     return new Response(JSON.stringify({ error: "Este álbum é grande demais para um único arquivo ZIP. Baixe as fotos em grupos menores." }), { status: 413, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
-
-  if (photos.some(photo => !photo.crc32 || !/^[0-9a-f]{8}$/i.test(photo.crc32))) {
-    return new Response(JSON.stringify({ error: "Este álbum ainda precisa ser preparado para o download completo. Peça ao fotógrafo para abrir o painel e clicar em “Preparar download ZIP”." }), { status: 409, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (!photos.length) {
+    return new Response(JSON.stringify({ error: "Nenhuma foto disponível para compactar." }), { status: 404, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
 
-  // Check every original before sending ZIP headers. A missing R2 object must
-  // produce a normal JSON error, not a truncated archive after download starts.
+  // Confere a existência e o tamanho dos originais antes de iniciar o envio.
   for (let i = 0; i < photos.length; i += 20) {
     const batch = photos.slice(i, i + 20);
     const checks = await Promise.all(batch.map(photo => bucket.head(photo.original_key)));
-    if (checks.some(object => !object)) {
-      console.error("ZIP interrompido: foto original ausente no R2.", { batchStart: i, batchSize: batch.length });
-      return new Response(JSON.stringify({ error: "Uma ou mais fotos deste álbum não estão disponíveis no armazenamento. Avise o fotógrafo para verificar o álbum." }), { status: 409, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    if (checks.some((object, index) => !object || object.size !== Number(batch[index].size_bytes))) {
+      console.error("ZIP interrompido: original ausente ou tamanho divergente no R2.", { batchStart: i, batchSize: batch.length });
+      return new Response(JSON.stringify({ error: "Uma ou mais fotos deste álbum não estão disponíveis corretamente. Avise o fotógrafo para verificar o álbum." }), { status: 409, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     }
   }
 
-  const encoder = new TextEncoder();
   const safeTitle = albumTitle.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "album";
   const headers = {
     "content-type": "application/zip",
@@ -486,82 +466,57 @@ async function streamAlbumZip(bucket: R2Bucket, photos: { original_key: string; 
     "x-album-photo-count": String(photos.length)
   };
 
-  const generate = async function* (): AsyncGenerator<Uint8Array> {
-    const entries: ZipEntry[] = [];
-    let offset = 0;
-    const emit = (bytes: Uint8Array) => { offset += bytes.length; return bytes; };
-
-    for (let i = 0; i < photos.length; i++) {
-      const photo = photos[i];
-      const object = await bucket.get(photo.original_key);
-      if (!object?.body) throw new Error("Uma das fotos deste álbum não está disponível.");
-      const original = (photo.original_name || `foto-${i + 1}.jpg`).replace(/[\\r\\n"]/g, "_").replace(/[\\/\\\\]/g, "_").slice(0, 180);
-      const filename = encoder.encode(`${String(i + 1).padStart(4, "0")}-${original}`);
-      const stamp = zipDosDate();
-      const localOffset = offset;
-      const crc = Number.parseInt(photo.crc32!, 16) >>> 0;
-      const expectedSize = Number(photo.size_bytes);
-
-      // Write CRC and sizes in the local header. This uses the simplest
-      // ZIP_STORED layout and avoids data descriptors for broad extractor compatibility.
-      yield emit(zipJoin([
-        zipU32(0x04034b50), zipU16(20), zipU16(0x0800), zipU16(0),
-        zipU16(stamp.time), zipU16(stamp.day), zipU32(crc), zipU32(expectedSize),
-        zipU32(expectedSize), zipU16(filename.length), zipU16(0), filename
-      ]));
-
-      const reader = object.body.getReader();
-      let size = 0;
-      try {
-        while (true) {
-          const part = await reader.read();
-          if (part.done) break;
-          const chunk = part.value;
-          size += chunk.byteLength;
-          if (size > 0xffffffff || offset > 0xffffffff - chunk.byteLength) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
-          if (chunk.byteLength) yield emit(chunk);
-        }
-      } finally {
-        reader.releaseLock();
-      }
-
-      if (size !== Number(photo.size_bytes)) throw new Error("O tamanho de uma foto não corresponde ao cadastro do álbum.");
-      entries.push({ name: filename, crc, size, offset: localOffset, time: stamp.time, day: stamp.day });
-      if (offset > 0xffffffff) throw new Error("O arquivo ZIP excedeu o limite de tamanho.");
-    }
-
-    const centralOffset = offset;
-    for (const entry of entries) {
-      yield emit(zipJoin([
-        zipU32(0x02014b50), zipU16(20), zipU16(20), zipU16(0x0800), zipU16(0),
-        zipU16(entry.time), zipU16(entry.day), zipU32(entry.crc), zipU32(entry.size),
-        zipU32(entry.size), zipU16(entry.name.length), zipU16(0), zipU16(0),
-        zipU16(0), zipU16(0), zipU32(0), zipU32(entry.offset), entry.name
-      ]));
-    }
-    const centralSize = offset - centralOffset;
-    yield emit(zipJoin([
-      zipU32(0x06054b50), zipU16(0), zipU16(0), zipU16(entries.length),
-      zipU16(entries.length), zipU32(centralSize), zipU32(centralOffset), zipU16(0)
-    ]));
-  };
-
-  const iterator = generate();
   const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const item = await iterator.next();
-        if (item.done) controller.close();
-        else controller.enqueue(item.value);
-      } catch (error) {
-        console.error("Falha ao gerar ZIP do álbum:", error);
-        controller.error(error);
-      }
-    },
-    async cancel() {
-      await iterator.return(undefined);
+    start(controller) {
+      const zip = new Zip((error, data, final) => {
+        if (error) {
+          console.error("Falha no compactador fflate:", error);
+          controller.error(error);
+          return;
+        }
+        if (data.byteLength) controller.enqueue(data);
+        if (final) controller.close();
+      });
+
+      void (async () => {
+        try {
+          for (let i = 0; i < photos.length; i++) {
+            const photo = photos[i];
+            const object = await bucket.get(photo.original_key);
+            if (!object?.body) throw new Error("Uma das fotos não está disponível no armazenamento.");
+
+            const original = (photo.original_name || `foto-${i + 1}.jpg`)
+              .replace(/[\\r\\n"]/g, "_")
+              .replace(/[\\/\\\\]/g, "_")
+              .slice(0, 180);
+            const filename = `${String(i + 1).padStart(4, "0")}-${original}`;
+            const file = new ZipPassThrough(filename);
+            zip.add(file);
+
+            const reader = object.body.getReader();
+            let size = 0;
+            try {
+              while (true) {
+                const part = await reader.read();
+                if (part.done) break;
+                size += part.value.byteLength;
+                if (size > Number(photo.size_bytes)) throw new Error("O tamanho de uma foto ultrapassou o valor registrado no álbum.");
+                file.push(part.value, false);
+              }
+            } finally {
+              reader.releaseLock();
+            }
+            if (size !== Number(photo.size_bytes)) throw new Error("O tamanho de uma foto não corresponde ao original armazenado.");
+            file.push(new Uint8Array(0), true);
+          }
+          zip.end();
+        } catch (error) {
+          console.error("Falha ao montar ZIP do álbum com fflate:", error);
+          controller.error(error);
+        }
+      })();
     }
-  }, { highWaterMark: 1 });
+  });
 
   return new Response(body, { headers });
 }
