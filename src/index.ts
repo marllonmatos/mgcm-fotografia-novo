@@ -313,8 +313,8 @@ function makeAlbumSlug(value:string){
 }
 app.get("/api/admin/albums",async c=>{
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
- const rows=await c.env.DB.prepare("SELECT a.id,a.title,a.slug,a.is_published,a.created_at,COUNT(p.id) AS photo_count FROM mgcm_albums a LEFT JOIN mgcm_photos p ON p.album_id=a.id GROUP BY a.id ORDER BY a.created_at DESC").all<{id:string;title:string;slug:string;is_published:number;created_at:string;photo_count:number}>();
- return c.json({albums:(rows.results??[]).map(a=>({id:a.id,title:a.title,slug:a.slug,isPublished:a.is_published===1,createdAt:a.created_at,photoCount:a.photo_count}))},200,{"cache-control":"no-store"});
+ const rows=await c.env.DB.prepare("SELECT a.id,a.title,a.slug,a.is_published,a.created_at,a.drive_folder_url,COUNT(p.id) AS photo_count FROM mgcm_albums a LEFT JOIN mgcm_photos p ON p.album_id=a.id GROUP BY a.id ORDER BY a.created_at DESC").all<{id:string;title:string;slug:string;is_published:number;created_at:string;photo_count:number;drive_folder_url:string|null}>();
+ return c.json({albums:(rows.results??[]).map(a=>({id:a.id,title:a.title,slug:a.slug,isPublished:a.is_published===1,createdAt:a.created_at,photoCount:a.photo_count,driveFolderUrl:a.drive_folder_url??""}))},200,{"cache-control":"no-store"});
 });
 app.post("/api/admin/albums",async c=>{
  if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
@@ -327,6 +327,21 @@ app.post("/api/admin/albums",async c=>{
    .bind(id,slug,body.title.trim(),await passwordHash(body.password)).run();
   return c.json({ok:true,album:{id,title:body.title.trim(),slug,isPublished:true}},201);
  }catch{return c.json({error:"Não foi possível criar o álbum. Tente novamente."},500)}
+});
+app.put("/api/admin/albums/:id/drive-link",async c=>{
+ if(!sameOrigin(c.req.raw))return c.json({error:"Origem não autorizada."},403);
+ if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
+ const body=await c.req.json<{url?:string}>().catch(()=>({}));
+ const url=typeof body.url==="string"?body.url.trim():"";
+ if(url){
+  try{
+   const parsed=new URL(url);
+   if(parsed.protocol!=="https:"||parsed.hostname!=="drive.google.com"||!/^\/drive\/folders\/[A-Za-z0-9_-]+/.test(parsed.pathname))throw new Error("invalid");
+  }catch{return c.json({error:"Cole um link válido de uma pasta do Google Drive."},400);}
+ }
+ const result=await c.env.DB.prepare("UPDATE mgcm_albums SET drive_folder_url=? WHERE id=?").bind(url||null,c.req.param("id")).run();
+ if(!result.meta.changes)return c.json({error:"Álbum não encontrado."},404);
+ return c.json({ok:true,message:url?"Link do Google Drive salvo.":"Link do Google Drive removido."});
 });
 app.get("/api/admin/albums/:id/photos",async c=>{
  if(!(await currentAdmin(c)))return c.json({error:"Acesso não autorizado."},401);
@@ -582,11 +597,12 @@ app.post("/api/client/login",async c=>{
 app.get("/api/client/gallery",async c=>{
   const client=await currentClient(c);
   if(!client)return c.json({error:"Sua sessão expirou. Entre novamente com o nome e a senha do álbum."},401);
+  const album=await c.env.DB.prepare("SELECT drive_folder_url FROM mgcm_albums WHERE id=?").bind(client.album_id).first<{drive_folder_url:string|null}>();
   const rows=await c.env.DB.prepare("SELECT id,original_name,thumbnail_key,crc32 FROM mgcm_photos WHERE album_id=? ORDER BY created_at ASC")
     .bind(client.album_id).all<{id:string;original_name:string;thumbnail_key:string|null;crc32:string|null}>();
   const photos=rows.results??[];
   const zipReady=photos.length>0&&photos.every(p=>Boolean(p.crc32&&/^[0-9a-f]{8}$/i.test(p.crc32)));
-  return c.json({album:client.title,zipReady,photoCount:photos.length,photos:photos.map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},200,{"cache-control":"no-store"});
+  return c.json({album:client.title,driveFolderUrl:album?.drive_folder_url??null,zipReady,photoCount:photos.length,photos:photos.map(p=>({id:p.id,name:p.original_name,thumbnail:p.thumbnail_key?"/api/client/photo/"+p.id+"?preview=1":"/api/client/photo/"+p.id,download:"/api/client/photo/"+p.id+"?download=1"}))},200,{"cache-control":"no-store"});
 });
 
 app.get("/api/client/gallery/download", async c => {
