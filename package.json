@@ -11,7 +11,8 @@
     "db:remote": "wrangler d1 migrations apply mgcm-fotografia-db --remote"
   },
   "dependencies": {
-    "hono": "^4.7.2"
+    "hono": "^4.7.2",
+    "fflate": "^0.8.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250620.0",
