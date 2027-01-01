@@ -172,19 +172,30 @@ $("#uploadAlbumPhotos").addEventListener("click",async()=>{
  const files=selected.filter((file,index)=>selected.findIndex(other=>other.name===file.name&&other.size===file.size&&other.lastModified===file.lastModified)===index);
  if(!activeAlbumId){$("#uploadProgress").textContent="Crie ou selecione um álbum primeiro.";return}
  if(!files.length){$("#uploadProgress").textContent="Selecione fotos ou uma pasta com imagens.";return}
- const button=$("#uploadAlbumPhotos");button.disabled=true;let done=0,failed=0;
- for(const file of files){
-  try{
-   const thumbnail=await makeAlbumThumbnail(file);
-   if(!thumbnail)throw new Error("Não foi possível criar a miniatura.");
-   const crc32=await crc32File(file);
-   const data=new FormData();data.append("photo",file,file.name);data.append("thumbnail",thumbnail,file.name.replace(/\\.[^.]+$/,"")+".webp");data.append("crc32",crc32);
-   await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});done++;
-  }catch(err){failed++;$("#uploadProgress").textContent="Falha em "+file.name+": "+err.message}
-  $("#uploadProgress").textContent="Enviando "+(done+failed)+" de "+files.length+" · concluídas: "+done+" · falhas: "+failed;
+ const button=$("#uploadAlbumPhotos");button.disabled=true;let done=0,skipped=0,failed=0;const errors=[];
+ try{
+  for(let index=0;index<files.length;index++){
+   const file=files[index];let uploaded=false,lastError=null;
+   for(let attempt=1;attempt<=3&&!uploaded;attempt++){
+    try{
+     const thumbnail=await makeAlbumThumbnail(file);
+     if(!thumbnail)throw new Error("Não foi possível criar a miniatura.");
+     const crc32=await crc32File(file);
+     const data=new FormData();data.append("photo",file,file.name);data.append("thumbnail",thumbnail,file.name.replace(/\\.[^.]+$/,"")+".webp");data.append("crc32",crc32);
+     const result=await api("/api/admin/albums/"+encodeURIComponent(activeAlbumId)+"/photos",{method:"POST",body:data});
+     if(result.duplicate)skipped++;else done++;
+     uploaded=true;
+    }catch(err){lastError=err;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,700*attempt));}
+   }
+   if(!uploaded){failed++;if(errors.length<12)errors.push(file.name+": "+(lastError?.message||"falha desconhecida"));}
+   $("#uploadProgress").textContent="Processando "+(index+1)+" de "+files.length+" · adicionadas: "+done+" · já existentes: "+skipped+" · falhas: "+failed;
+  }
+  $("#uploadProgress").textContent="Envio finalizado: "+done+" adicionada(s), "+skipped+" já existente(s), "+failed+" falha(s)."+(errors.length?" Primeiras falhas: "+errors.join(" | "):"");
+ }finally{
+  button.disabled=false;
+  if(failed===0){$("#albumPhotos").value="";$("#albumFolder").value="";}
+  await loadAlbums();await loadAlbumPhotos();
  }
- $("#uploadProgress").textContent="Envio finalizado: "+done+" foto(s) adicionada(s)"+(failed?", "+failed+" falha(s).":" com sucesso.");
- button.disabled=false;$("#albumPhotos").value="";$("#albumFolder").value="";await loadAlbums();await loadAlbumPhotos();
 });
 $("#driveLinkForm").addEventListener("submit",async e=>{
  e.preventDefault();if(!activeAlbumId)return;
