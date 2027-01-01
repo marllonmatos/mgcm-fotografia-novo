@@ -399,6 +399,9 @@ app.post("/api/admin/albums/:id/photos",async c=>{
  if(!(thumbnail instanceof File)||thumbnail.type!=="image/webp"||thumbnail.size<1||thumbnail.size>500*1024)
   return c.json({error:"Não foi possível preparar a miniatura. Tente selecionar a foto novamente."},400);
  const crc32=String(form.get("crc32")||"");
+  const existing=await c.env.DB.prepare("SELECT id FROM mgcm_photos WHERE album_id=? AND original_name=? AND size_bytes=? AND crc32=? LIMIT 1")
+   .bind(album.id,file.name.slice(0,255),file.size,crc32.toLowerCase()).first<{id:string}>();
+  if(existing)return c.json({ok:true,duplicate:true,photo:{id:existing.id,name:file.name}},200);
  if(!/^[0-9a-f]{8}$/i.test(crc32))return c.json({error:"Não foi possível validar a foto para o ZIP. Selecione-a novamente."},400);
  const id=crypto.randomUUID();const key="albums/"+album.id+"/"+id+"."+ext;const thumbKey="albums/"+album.id+"/thumbs/"+id+".webp";
  try{
