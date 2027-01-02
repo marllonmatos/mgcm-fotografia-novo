@@ -348,3 +348,70 @@ $("#applications").addEventListener("submit",async e=>{const form=e.target?.clos
 .photographer-search button{border:0;background:transparent;color:#777;font-size:23px;cursor:pointer;padding:5px 8px}
 .photographer-search:focus-within{border-color:#b66d52;box-shadow:0 0 0 3px #b66d521c}
 </style>
+
+<style id="mgcm-admin-black-gold-final">
+/* Identidade visual preta e dourada do painel — camada somente visual. */
+:root{
+  color-scheme:dark!important;
+  --gold:#e0ac32!important;
+  --gold-light:#ffd76a!important;
+  --panel:#17130d!important;
+  --line:#e0ac3244!important;
+  --muted:#b7b0a3!important;
+}
+html,body{background:#090909!important;color:#f8f5ed!important}
+body{background-image:radial-gradient(ellipse at 85% 0,rgba(224,172,50,.09),transparent 32%)!important}
+.site-header{background:linear-gradient(90deg,#080808,#171209)!important;border-bottom:1px solid #e0ac3244!important}
+.brand,.brand span{color:#ffd76a!important}
+.panel h1,.panel h2,.panel h3,.panel strong{color:#fff4dc}
+.panel p,.muted{color:#b7b0a3!important}
+.eyebrow,.application strong,.stat strong,.edit-item small{color:#ffd76a!important}
+.card,.stat,.admin-side{
+ background:linear-gradient(145deg,#211a0e,#14120e)!important;
+ border:1px solid #e0ac3244!important;border-radius:12px!important;
+ box-shadow:0 12px 34px #0007,0 0 24px #d99a2010!important;
+}
+.admin-side .side-brand{color:#ffd76a!important}
+.admin-side nav button{
+ color:#e8dfcd!important;background:transparent!important;
+ border:1px solid transparent!important;
+}
+.admin-side nav button:hover,.admin-side nav button[aria-current="page"]{
+ color:#171006!important;
+ background:linear-gradient(135deg,#ffd76a,#d99a20)!important;
+ border-color:#ffe6a0!important;
+}
+.btn{
+ background:linear-gradient(135deg,#ffd76a,#d99a20)!important;
+ color:#171006!important;border:1px solid #ffe6a0!important;
+ border-radius:6px!important;box-shadow:0 6px 20px #d99a2033!important;
+}
+.btn:hover{filter:brightness(1.1)!important;transform:translateY(-1px)}
+.btn.danger,.danger{background:#7a2929!important;color:#fff!important;border-color:#a94b3d!important}
+input,select,textarea,.form input,.edit-item,.menu-row,.menu-row input[type=text]{
+ color:#fff!important;background:#0b0b0a!important;
+ border:1px solid #8c6b2c!important;border-radius:6px!important;
+}
+input::placeholder,textarea::placeholder{color:#958b78!important}
+input:focus,select:focus,textarea:focus{
+ outline:2px solid #ffd76a!important;outline-offset:1px!important;
+ border-color:#ffd76a!important;
+}
+.edit-item,.menu-row{background:#100e0a!important;border-color:#e0ac3233!important}
+.menu-row label,.social-form label,.form label{color:#eee3cc!important}
+.application{border-color:#e0ac3233!important}
+.album-photo-card,.photographer-details,.photographer-search{
+ background:#100e0a!important;border:1px solid #e0ac3244!important;color:#eee3cc!important;
+}
+.album-photo-meta strong,.photographer-details strong{color:#fff4dc!important}
+.album-photo-meta small,.photographer-details p{color:#b7b0a3!important}
+.photographer-name,.photographer-name span,.photographer-search{color:#ffd76a!important}
+.photographer-details .equipment-description{background:#17130d!important;border-left-color:#e0ac32!important;color:#eee3cc!important}
+.photographer-search input{background:transparent!important;border:0!important}
+a{color:#ffd76a}
+a:hover{color:#fff0bd}
+@media(max-width:800px){
+ .admin-side nav button{border:1px solid #e0ac3228!important}
+ .admin-side nav button[aria-current="page"]{border-color:#ffe6a0!important}
+}
+</style>
